@@ -2,6 +2,23 @@ export type TopicColor = 'red' | 'blue' | 'gold'
 export type LessonSection = 'main' | 'past' | 'followup'
 export type Rating = 'again' | 'hard' | 'good' | 'easy'
 export type PicturePracticeMode = 'guided' | 'memory' | 'exam'
+export type VocabularySkill = 'production' | 'meaning' | 'listening'
+export interface ReviewAttempt {
+  id: string
+  cardId: string
+  at: number
+  skill: VocabularySkill
+  rating: Rating
+  assisted: boolean
+  scheduled: boolean
+  elapsedDays: number
+}
+export interface WordSkillProgress {
+  attempts: number
+  independent: number
+  lastAt: number
+  lastCorrect: boolean
+}
 
 export interface VocabularyCard {
   id: string
@@ -48,6 +65,7 @@ export interface CardReview {
   repetitions: number
   lapses: number
   lastRating?: Rating
+  lastReviewedAt?: number
 }
 
 export interface DailyActivity {
@@ -56,6 +74,7 @@ export interface DailyActivity {
   sentences: number
   exam: number
   grammar: number
+  listening: number
 }
 
 export interface GrammarLessonProgress {
@@ -65,6 +84,7 @@ export interface GrammarLessonProgress {
   completedAt: number
   dueAt: number
   intervalDays: number
+  delayedSuccesses?: number
 }
 
 export interface GrammarSession {
@@ -96,5 +116,10 @@ export interface ProgressState {
   grammarLessons: Record<string, GrammarLessonProgress>
   grammarSession?: GrammarSession
   picturePractice: Record<string, PicturePracticeProgress>
+  reviewHistory: ReviewAttempt[]
+  wordSkills: Record<string, Partial<Record<VocabularySkill, WordSkillProgress>>>
+  introducedWords: Record<string, number>
+  transferAttempts: Record<string, { correct: number; total: number; lastAt: number; dueAt: number }>
+  oralAttempts: Record<string, { total: number; independent: number; lastAt: number }>
   activity: DailyActivity[]
 }

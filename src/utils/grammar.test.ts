@@ -5,6 +5,7 @@ import {
   firstSpeechError,
   grammarAnswerCorrect,
   grammarProgressLabel,
+  grammarMastered,
   nextGrammarProgress,
   normalizeGrammarAnswer,
   normalizeSpeechAnswer,
@@ -42,10 +43,24 @@ describe('grammar practice', () => {
   it('schedules stronger lessons farther into the future', () => {
     const now = 1_000
     const first = nextGrammarProgress(undefined, 5, now)
-    const second = nextGrammarProgress(first, 5, now)
+    const early = nextGrammarProgress(first, 5, now)
+    const second = nextGrammarProgress(first, 5, first.dueAt)
     expect(first.intervalDays).toBe(7)
+    expect(early.intervalDays).toBe(7)
+    expect(early.dueAt).toBe(first.dueAt)
     expect(second.intervalDays).toBe(14)
-    expect(grammarProgressLabel(first, now)).toBe('Освоено')
+    expect(grammarProgressLabel(first, now)).toBe('Первое закрепление')
+    expect(grammarMastered(first, now)).toBe(false)
+    expect(grammarMastered(second, first.dueAt)).toBe(true)
     expect(grammarProgressLabel(first, first.dueAt)).toBe('Пора повторить')
+  })
+
+  it('does not let an old best score hide a new failure', () => {
+    const first = nextGrammarProgress(undefined, 5, 1000)
+    const repeated = nextGrammarProgress(first, 5, first.dueAt)
+    const failed = nextGrammarProgress(repeated, 1, repeated.dueAt)
+    expect(failed.bestScore).toBe(5)
+    expect(grammarProgressLabel(failed, repeated.dueAt)).toBe('Нужно закрепить')
+    expect(grammarMastered(failed, repeated.dueAt)).toBe(false)
   })
 })

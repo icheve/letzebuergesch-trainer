@@ -16,4 +16,8 @@ describe('picture practice', () => {
     expect(formatCountdown(120)).toBe('2:00')
     expect(formatCountdown(29)).toBe('0:29')
   })
+
+  it('does not reward a closing phrase or unknown checklist IDs', () => {
+    expect(pictureCoverage(new Set(['closing', 'unknown']))).toBe(0)
+  })
 })

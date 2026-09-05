@@ -1,0 +1,74 @@
+/* Learning screens: readable on phones, with controls separated from feedback. */
+.study-note { color: #52655f; font-size: 14px; line-height: 1.55; margin: 16px 0; }
+.recall-card { margin: 18px 0; padding: 24px; border: 1px solid var(--line); border-radius: 22px; background: var(--paper); box-shadow: var(--shadow); }
+.recall-card h2 { font-size: 29px; line-height: 1.25; margin: 12px 0; overflow-wrap: anywhere; }
+.recall-card h3 { font-size: 23px; }
+.recall-card p { font-size: 16px; line-height: 1.6; }
+.recall-card .study-note { font-size: 14px; }
+.recall-ratings { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0; }
+.recall-ratings > button { flex: 1 1 130px; min-height: 46px; justify-content: center; }
+.study-select { display: flex; flex-direction: column; gap: 9px; margin: 16px 0; font-size: 14px; font-weight: 600; }
+.study-select select, .study-select input { min-height: 46px; width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); }
+.study-checkbox { display: flex; align-items: flex-start; gap: 12px; margin: 18px 0; font-size: 15px; line-height: 1.45; text-align: left; cursor: pointer; }
+.study-checkbox input { width: 22px; height: 22px; margin: 0; flex-shrink: 0; accent-color: var(--green); }
+.saved-recording { width: 100%; padding: 14px; border: 1px solid var(--line); border-radius: 15px; margin: 12px 0; background: #f1f5ef; }
+.saved-recording audio { width: 100%; min-width: 0; margin: 12px 0 6px; }
+.saved-recording strong, .saved-recording summary { font-size: 14px; }
+.recording-links { display: flex; align-items: center; justify-content: space-between; font-size: 14px; }
+.recording-links button { padding: 10px; border: 0; background: transparent; cursor: pointer; }
+.voice-recorder { display: block; width: 100%; margin: 18px 0; }
+.voice-recorder p, .voice-recorder .study-note { font-size: 14px; text-align: left; line-height: 1.5; overflow-wrap: anywhere; }
+.voice-recorder .record-button { font-size: 15px; min-height: 48px; white-space: normal; }
+.oral-sample { border-left: 3px solid var(--green); padding-left: 16px; font-size: 23px !important; }
+.skill-summary p { display: flex; justify-content: space-between; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.skill-summary span { text-align: right; }
+.skill-summary small { font-size: 13px; line-height: 1.5; color: #52655f; }
+.skill-summary h2 { font-size: 24px; }
+.readiness-ring span { font-size: 11px; }
+.storage-banner, .update-banner { position: relative; z-index: 40; padding: 16px; background: #fff0c9; color: #543b15; font-size: 15px; line-height: 1.5; }
+.storage-banner button, .update-banner button { padding: 8px 12px; margin-left: 8px; border: 1px solid currentColor; border-radius: 8px; background: transparent; cursor: pointer; }
+.grammar-mixed-entry { padding: 20px 22px 0; }
+.grammar-mixed-entry > button { width: 100%; white-space: normal; }
+.backup-confirm { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 16px; }
+.picture-note-field textarea, .grammar-input-label input, textarea, select { font-size: 16px; }
+.picture-intro-card { display: block; }
+.picture-intro-card p, .picture-guide-card > p, .picture-result-card > p, .picture-mode-grid p { font-size: 15px; line-height: 1.6; }
+.picture-result-checklist button, .picture-starters button { font-size: 14px; min-height: 44px; }
+.picture-note-field span, .picture-library-copy span, .picture-library-copy small { font-size: 13px; }
+.picture-library-copy strong { font-size: 18px; }
+.picture-result-card > strong { font-size: 20px; }
+.picture-mode-grid strong { font-size: 20px; }
+.picture-practice-image { object-fit: contain; max-height: 440px; background: #e9ede7; }
+.grammar-rule-text, .grammar-example-list span, .grammar-cloze, .grammar-choice-list button, .grammar-reminder-list span { font-size: 16px; line-height: 1.5; }
+.grammar-reminder-list b { font-size: 14px; }
+.grammar-example-list small, .grammar-lesson-copy small, .grammar-answer-feedback small, .grammar-exercise-heading small, .grammar-inline-feedback { font-size: 14px; line-height: 1.5; }
+.grammar-exercise-heading b { font-size: 13px; }
+.grammar-answer-feedback p, .grammar-speech-check p, .grammar-recap-card p { font-size: 15px; line-height: 1.6; }
+.grammar-lesson-copy > span, .grammar-card-title small, .grammar-block-heading p { font-size: 13px; }
+.grammar-score { font-size: 14px; }
+.grammar-lesson-row { min-height: 90px; }
+.grammar-reminder-list { gap: 12px; }
+.section-switch button, .topic-filter button, .goal-copy small, .topic-preview small { font-size: 13px; }
+.section-switch button { min-height: 44px; white-space: normal; }
+.sentence-question p { font-size: 22px; }
+.sentence-question span, .prompt-meta { font-size: 13px; }
+.vocabulary-example small { font-size: 15px; line-height: 1.5; }
+.vocabulary-example p { font-size: 21px; }
+.vocabulary-choice-grid button { font-size: 16px; min-height: 48px; }
+.primary-button, .secondary-button { white-space: normal; min-height: 46px; text-align: center; }
+a.primary-button { display: flex; text-decoration: none; justify-content: center; }
+.empty-state p { font-size: 15px; line-height: 1.6; }
+.goal-copy strong { font-size: 15px; }
+.goal-track { max-width: 60px; }
+.bottom-nav button { min-height: 48px; }
+@media (max-width: 480px) {
+  .screen { padding-left: 16px; padding-right: 16px; }
+  .recall-card { padding: 18px; }
+  .screen-heading { flex-wrap: wrap; align-items: center; }
+  .picture-library-card { grid-template-columns: 90px minmax(0, 1fr); }
+  .grammar-exercise-heading { flex-wrap: wrap; }
+  .grammar-exercise-heading b { max-width: 100%; }
+  .picture-timer { font-size: 19px; }
+  .goal-track { display: none; }
+  .goal-row { grid-template-columns: auto 1fr auto; }
+}

@@ -1,304 +1,105 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  ArrowRight,
-  BookOpenCheck,
-  Brain,
-  Check,
-  CircleX,
-  ExternalLink,
-  Headphones,
-} from 'lucide-react'
 import { allVocabulary, vocabularyTopicOptions } from '../data/topics'
-import type { ProgressState, Rating } from '../types'
-import { isDue, scheduleReview } from '../utils/srs'
-import {
-  clozeVocabularySentence,
-  expectedVocabularyChoice,
-  isVocabularyChoiceCorrect,
-  vocabularyChoices,
-  vocabularyMode,
-  type VocabularyMode,
-} from '../utils/vocabulary'
+import type { ProgressState, Rating, VocabularySkill } from '../types'
+import { usePersistentState } from '../hooks/usePersistentState'
+import { DAILY_NEW_WORDS, suggestedSkill, vocabularyQueue } from '../utils/studyQueue'
+import { vocabularyChoices } from '../utils/vocabulary'
+import { DRAFT_PREFIX } from '../utils/storage'
 import { AudioButton } from './AudioButton'
 import { TopicFilter } from './TopicFilter'
 
-const modeMeta: Record<VocabularyMode, {
-  kicker: string
-  instruction: string
-  icon: typeof Brain
-}> = {
-  meaning: {
-    kicker: 'Активное узнавание',
-    instruction: 'Вспомните значение и выберите ответ',
-    icon: Brain,
-  },
-  cloze: {
-    kicker: 'Слово в контексте',
-    instruction: 'Выберите слово для пропуска',
-    icon: BookOpenCheck,
-  },
-  listening: {
-    kicker: 'Аудирование LOD',
-    instruction: 'Прослушайте и выберите значение',
-    icon: Headphones,
-  },
+type Card = typeof allVocabulary[number]
+const skillNames: Record<VocabularySkill, string> = {
+  production: 'Сказать по-люксембуржски',
+  meaning: 'Вспомнить значение',
+  listening: 'Понять на слух',
 }
+type Review = (id: string, rating: Rating, meta?: { skill: VocabularySkill; assisted: boolean; extra: boolean }) => void
 
-function intervalLabel(days: number, rating: Rating) {
-  if (rating === 'again') return 'Вернём через 10 минут'
-  const ending = days % 10 === 1 && days % 100 !== 11 ? 'день' :
-    [2, 3, 4].includes(days % 10) && ![12, 13, 14].includes(days % 100) ? 'дня' : 'дней'
-  return `Следующее повторение через ${days} ${ending}`
-}
-
-export function WordTrainer({
-  progress,
-  reviewCard,
-}: {
-  progress: ProgressState
-  reviewCard: (id: string, rating: Rating) => void
+function WordExercise({ card, skill, isNew, extra, onIntroduce, onAnswer }: {
+  card: Card; skill: VocabularySkill; isNew: boolean; extra: boolean
+  onIntroduce: () => void; onAnswer: (rating: Rating, assisted: boolean) => void
 }) {
-  const [topic, setTopic] = useState('all')
-  const [completed, setCompleted] = useState(0)
-  const [studying, setStudying] = useState(false)
-  const [selectedChoice, setSelectedChoice] = useState('')
-  const [result, setResult] = useState<'idle' | 'correct' | 'wrong'>('idle')
-  const [hadError, setHadError] = useState(false)
-  const [pendingRating, setPendingRating] = useState<Rating | null>(null)
-
-  const vocabularyPool = useMemo(
-    () => allVocabulary.filter((card) => topic === 'all' || card.topicId === topic),
-    [topic],
-  )
-
-  const cards = useMemo(() => {
-    const due = vocabularyPool.filter((card) => isDue(progress.reviews[card.id]))
-    return due.length ? due : [...vocabularyPool].sort((left, right) =>
-      (progress.reviews[left.id]?.dueAt ?? 0) - (progress.reviews[right.id]?.dueAt ?? 0),
-    )
-  }, [progress.reviews, vocabularyPool])
-
-  const current = cards[0]
-  const review = current ? progress.reviews[current.id] : undefined
-  const mode = vocabularyMode(review)
-  const choices = useMemo(
-    () => current ? vocabularyChoices(current, mode, vocabularyPool) : [],
-    [current, mode, vocabularyPool],
-  )
-  const known = allVocabulary.filter((card) => (progress.reviews[card.id]?.repetitions ?? 0) > 0).length
-
-  useEffect(() => {
-    setCompleted(0)
-  }, [topic])
-
-  useEffect(() => {
-    setStudying(Boolean(review))
-    setSelectedChoice('')
-    setResult('idle')
-    setHadError(false)
-    setPendingRating(null)
-  }, [current?.id, review])
-
-  if (!current) {
-    return <main className="screen"><div className="empty-state">В этой теме пока нет лексики.</div></main>
+  const [draft, setDraft] = usePersistentState('word:' + card.id + ':' + skill, {
+    revealed: false, assisted: false, choices: false,
+  })
+  const choices = useMemo(() => vocabularyChoices(card, skill === 'production' ? 'cloze' : 'meaning', allVocabulary), [card, skill])
+  const done = (rating: Rating) => {
+    onAnswer(draft.assisted ? 'again' : rating, draft.assisted)
+    try { localStorage.removeItem(DRAFT_PREFIX + 'word:' + card.id + ':' + skill) } catch { /* warning handled on write */ }
   }
 
-  const expected = expectedVocabularyChoice(current, mode)
-  const meta = modeMeta[mode]
-  const ModeIcon = meta.icon
-
-  const choose = (choice: string) => {
-    if (result !== 'idle') return
-    setSelectedChoice(choice)
-    if (!isVocabularyChoiceCorrect(current, mode, choice)) {
-      setResult('wrong')
-      setHadError(true)
-      setPendingRating('again')
-      return
-    }
-
-    setResult('correct')
-    setPendingRating(hadError ? 'again' : 'good')
-  }
-
-  const retry = () => {
-    setSelectedChoice('')
-    setResult('idle')
-  }
-
-  const revealAnswer = () => {
-    setSelectedChoice('')
-    setHadError(true)
-    setPendingRating('again')
-    setResult('wrong')
-  }
-
-  const next = () => {
-    if (!pendingRating) return
-    reviewCard(current.id, pendingRating)
-    setCompleted((value) => value + 1)
-  }
-
-  return (
-    <main className="screen trainer-screen vocabulary-screen">
-      <section className="screen-heading">
-        <div>
-          <p className="kicker">Извлечение из памяти</p>
-          <h1>Лексика</h1>
-        </div>
-        <div className="mini-stat"><strong>{known}</strong><span>изучено</span></div>
-      </section>
-
-      <TopicFilter value={topic} onChange={setTopic} options={vocabularyTopicOptions} />
-
-      <div className="session-progress" aria-label={`Выполнено ${completed} упражнений`}>
-        <span style={{ width: `${Math.min(100, completed * 10)}%` }} />
+  return <article className="vocabulary-practice-card recall-card">
+    <p className="kicker">{isNew ? 'Новое слово · знакомство' : skillNames[skill]}</p>
+    <p className="study-note">{extra ? 'Дополнительная практика не меняет срок повторения.' : 'Сначала попытайтесь вспомнить без вариантов.'}</p>
+    {isNew || draft.revealed ? <>
+      <h2 lang="lb">{card.luxembourgish}</h2>
+      <p className="vocabulary-translation">{card.russian}</p>
+      <div className="lod-audio-row">
+        <AudioButton text={card.luxembourgish} audioUrl={card.lodCachedAudioUrl} fallbackAudioUrl={card.lodAudioUrl} />
+        <a href={'https://lod.lu/artikel/' + card.lodId} target="_blank" rel="noreferrer">Статья LOD</a>
       </div>
+      <div className="vocabulary-example"><strong>В контексте</strong><p lang="lb">{card.sentenceLux}</p><small>{card.sentenceRu}</small></div>
+    </> : <div className="vocabulary-prompt">
+      {skill === 'production' && <><h2>{card.russian}</h2><p>Произнесите слово вслух. Записывать или печатать не нужно.</p></>}
+      {skill === 'meaning' && <><h2 lang="lb">{card.luxembourgish}</h2><p>Назовите значение своими словами.</p></>}
+      {skill === 'listening' && <><AudioButton text="слово для проверки" label="Послушать слово" audioUrl={card.lodCachedAudioUrl} fallbackAudioUrl={card.lodAudioUrl} /><p>Какое значение у услышанного слова?</p></>}
+    </div>}
+    {isNew ? <>
+      <p className="study-note">Первое повторение — через 10 минут, а не сразу после показа.</p>
+      <button className="primary-button wide" onClick={onIntroduce}>Познакомился — дальше</button>
+    </> : draft.revealed ? <>
+      <p className="study-note">Самооценка: получилось ли вспомнить до открытия образца?</p>
+      {draft.assisted ? <button className="primary-button wide" onClick={() => done('again')}>Была подсказка — закрепить позже</button> :
+        <div className="recall-ratings">
+          <button className="secondary-button" onClick={() => done('again')}>Не вспомнил</button>
+          <button className="secondary-button" onClick={() => done('hard')}>С трудом</button>
+          <button className="primary-button" onClick={() => done('good')}>Вспомнил сам</button>
+        </div>}
+    </> : <>
+      <button className="primary-button wide" onClick={() => setDraft({ ...draft, revealed: true })}>Сравнить с образцом</button>
+      <button className="text-button centered" onClick={() => setDraft({ ...draft, assisted: true, choices: true })}>Нужны варианты — подсказка</button>
+      {draft.choices && <div className="vocabulary-choice-grid" aria-label="Подсказки">
+        {choices.map(choice => <button key={choice} onClick={() => setDraft({ ...draft, revealed: true, assisted: true })}>{choice}</button>)}
+      </div>}
+    </>}
+  </article>
+}
 
-      {!studying ? (
-        <article className="vocabulary-study-card">
-          <div className="flashcard-meta">
-            <span>{current.topicTitle}</span>
-            <span>Новое слово · знакомство</span>
-          </div>
-          <div className="vocabulary-study-main">
-            <p className="prompt-label">Словарная форма</p>
-            <h2 lang="lb">{current.luxembourgish}</h2>
-            <p className="vocabulary-translation">{current.russian}</p>
-            <div className="lod-audio-row">
-              <AudioButton
-                text={current.luxembourgish}
-                audioUrl={current.lodCachedAudioUrl}
-                fallbackAudioUrl={current.lodAudioUrl}
-              />
-              <a href={`https://lod.lu/artikel/${current.lodId}`} target="_blank" rel="noreferrer">
-                Статья в LOD <ExternalLink size={13} />
-              </a>
-            </div>
-          </div>
-          <div className="vocabulary-example">
-            <strong>В живом контексте</strong>
-            <p lang="lb">{current.sentenceLux}</p>
-            <small>{current.sentenceRu}</small>
-          </div>
-          <button type="button" className="primary-button wide" onClick={() => setStudying(true)}>
-            Проверить себя <ArrowRight size={18} />
-          </button>
-        </article>
-      ) : (
-        <article className={`vocabulary-practice-card status-${result}`}>
-          <div className="vocabulary-mode-heading">
-            <span className="vocabulary-mode-icon"><ModeIcon size={19} /></span>
-            <div><strong>{meta.kicker}</strong><small>{meta.instruction}</small></div>
-            <span>{current.topicTitle}</span>
-          </div>
-
-          <div className="vocabulary-prompt">
-            {mode === 'meaning' && (
-              <>
-                <p className="prompt-label">Какое значение подходит?</p>
-                <h2 lang="lb">{current.luxembourgish}</h2>
-                <div className="lod-audio-row">
-                  <AudioButton
-                    text={current.luxembourgish}
-                    audioUrl={current.lodCachedAudioUrl}
-                    fallbackAudioUrl={current.lodAudioUrl}
-                    label="Произношение LOD"
-                  />
-                </div>
-              </>
-            )}
-            {mode === 'cloze' && (
-              <>
-                <p className="vocabulary-context-translation">{current.sentenceRu}</p>
-                <p className="prompt-label">Какое слово пропущено?</p>
-                <h2 lang="lb">{clozeVocabularySentence(current)}</h2>
-              </>
-            )}
-            {mode === 'listening' && (
-              <>
-                <p className="prompt-label">Сначала слушайте, затем выбирайте</p>
-                <div className="lod-audio-row">
-                  <AudioButton
-                    text={current.luxembourgish}
-                    audioUrl={current.lodCachedAudioUrl}
-                    fallbackAudioUrl={current.lodAudioUrl}
-                    label="Воспроизвести LOD"
-                  />
-                </div>
-                <small>Какое значение у услышанного слова?</small>
-              </>
-            )}
-          </div>
-
-          <div className="vocabulary-choice-grid" role="group" aria-label="Варианты ответа">
-            {choices.map((choice) => {
-              const isSelected = selectedChoice === choice
-              const isCorrect = result !== 'idle' && choice === expected
-              const isWrong = result === 'wrong' && isSelected && choice !== expected
-              return (
-                <button
-                  type="button"
-                  key={choice}
-                  className={`${isCorrect ? 'correct' : ''} ${isWrong ? 'wrong' : ''} ${isSelected ? 'selected' : ''}`.trim()}
-                  onClick={() => choose(choice)}
-                  disabled={result !== 'idle'}
-                  lang={mode === 'cloze' ? 'lb' : 'ru'}
-                >
-                  {choice}
-                </button>
-              )
-            })}
-          </div>
-
-          {result === 'wrong' && (
-            <section className="vocabulary-result wrong">
-              <div className="vocabulary-result-title"><CircleX size={20} /><strong>Пока неверно</strong></div>
-              <p>Правильный ответ: <b lang={mode === 'cloze' ? 'lb' : 'ru'}>{expected}</b></p>
-              <p className="dictionary-form">Словарная форма: <b lang="lb">{current.luxembourgish}</b></p>
-              <div className="vocabulary-result-context">
-                <span lang="lb">{current.sentenceLux}</span>
-                <small>{current.sentenceRu}</small>
-              </div>
-              <button type="button" className="primary-button wide" onClick={retry}>Попробовать ещё раз</button>
-            </section>
-          )}
-
-          {result === 'correct' && pendingRating && (
-            <section className="vocabulary-result correct">
-              <div className="vocabulary-result-title"><Check size={20} /><strong>{hadError ? 'Теперь правильно' : 'Правильно'}</strong></div>
-              <h3 lang="lb">{current.luxembourgish}</h3>
-              <p className="dictionary-form">{current.russian}</p>
-              <div className="vocabulary-result-context">
-                <span lang="lb">{current.sentenceLux}</span>
-                <small>{current.sentenceRu}</small>
-              </div>
-              <div className="lod-audio-row">
-                <AudioButton
-                  text={current.luxembourgish}
-                  audioUrl={current.lodCachedAudioUrl}
-                  fallbackAudioUrl={current.lodAudioUrl}
-                />
-                <a href={`https://lod.lu/artikel/${current.lodId}`} target="_blank" rel="noreferrer">
-                  LOD <ExternalLink size={13} />
-                </a>
-              </div>
-              <p className="next-interval">{intervalLabel(scheduleReview(review, pendingRating).intervalDays, pendingRating)}</p>
-              <button type="button" className="primary-button wide" onClick={next}>
-                Следующее упражнение <ArrowRight size={18} />
-              </button>
-            </section>
-          )}
-
-          {result === 'idle' && (
-            <div className="vocabulary-actions">
-              <button type="button" className="text-button centered" onClick={revealAnswer}>
-                Не помню — показать ответ
-              </button>
-            </div>
-          )}
-        </article>
-      )}
-    </main>
-  )
+export function WordTrainer({ progress, reviewCard, introduceWord }: {
+  progress: ProgressState; reviewCard: Review; introduceWord: (id: string) => void
+}) {
+  const [topic, setTopic] = usePersistentState('word-topic', 'all')
+  const [preferred, setPreferred] = usePersistentState<'auto' | VocabularySkill>('word-skill', 'auto')
+  const [extra, setExtra] = useState(false)
+  const [extraIndex, setExtraIndex] = useState(0)
+  const [completed, setCompleted] = useState(0)
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 15000); return () => window.clearInterval(timer) }, [])
+  const queue = vocabularyQueue(progress, topic, now)
+  const extraPool = allVocabulary.filter(card => (topic === 'all' || card.topicId === topic) && progress.reviews[card.id])
+  const card = extra ? extraPool[extraIndex % extraPool.length] : queue.cards[0]
+  const skill = card ? preferred === 'auto' ? suggestedSkill(progress, card.id) : preferred : 'production'
+  return <main className="screen trainer-screen vocabulary-screen">
+    <section className="screen-heading"><div><p className="kicker">Вспоминание с интервалами</p><h1>Лексика</h1></div><span>{completed} за сессию</span></section>
+    <TopicFilter value={topic} onChange={value => { setTopic(value); setExtra(false) }} options={vocabularyTopicOptions} />
+    <label className="study-select">Навык
+      <select value={preferred} onChange={event => setPreferred(event.target.value as typeof preferred)}>
+        <option value="auto">Чередовать навыки</option>
+        {Object.entries(skillNames).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+      </select>
+    </label>
+    <p className="study-note">К повторению: {queue.due} · Новых сегодня: {queue.introducedToday}/{DAILY_NEW_WORDS}</p>
+    {extra && <button className="text-button" onClick={() => setExtra(false)}>Вернуться к расписанию</button>}
+    {card ? <WordExercise key={card.id + ':' + skill + ':' + (extra ? extraIndex : progress.reviews[card.id]?.dueAt ?? 'new')}
+      card={card} skill={skill} isNew={!progress.reviews[card.id]} extra={extra}
+      onIntroduce={() => { introduceWord(card.id); setNow(Date.now()); setCompleted(value => value + 1) }}
+      onAnswer={(rating, assisted) => { reviewCard(card.id, rating, { skill, assisted, extra }); setExtraIndex(value => value + 1); setNow(Date.now()); setCompleted(value => value + 1) }}
+    /> : <section className="empty-state">
+      <h2>На сейчас всё</h2>
+      <p>Очередь на повторение закончилась. Новые слова ограничены пятью в день.</p>
+      {Number.isFinite(queue.nextAt) && <p>Ближайшее повторение: {new Date(queue.nextAt).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.</p>}
+      {extraPool.length > 0 && <button className="secondary-button" onClick={() => { setExtra(true); setExtraIndex(0) }}>Дополнительная практика без изменения интервалов</button>}
+    </section>}
+  </main>
 }

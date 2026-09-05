@@ -1,242 +1,156 @@
-import { useEffect, useRef, useState } from 'react'
-import { Captions, CircleStop, Mic, Trash2 } from 'lucide-react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { CircleStop, Mic, Trash2 } from 'lucide-react'
+import { deleteRecording, loadRecordings, saveRecording, type SavedRecording } from '../utils/recordings'
 
-interface SpeechRecognitionAlternativeLike {
-  transcript: string
-}
-
-interface SpeechRecognitionResultLike {
-  readonly isFinal: boolean
-  readonly length: number
-  readonly [index: number]: SpeechRecognitionAlternativeLike
-}
-
-interface SpeechRecognitionEventLike {
-  readonly resultIndex: number
-  readonly results: ArrayLike<SpeechRecognitionResultLike>
-}
-
-interface SpeechRecognitionErrorEventLike {
-  readonly error: string
-}
-
-interface SpeechRecognitionLike {
-  lang: string
-  continuous: boolean
-  interimResults: boolean
-  maxAlternatives: number
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null
-  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null
+interface Recognition {
+  lang: string; continuous: boolean; interimResults: boolean
+  onresult: ((event: { results: ArrayLike<{ isFinal: boolean; [index: number]: { transcript: string } }> }) => void) | null
+  onerror: ((event: { error: string }) => void) | null
   onend: (() => void) | null
-  start: () => void
-  stop: () => void
-  abort: () => void
+  start: () => void; stop: () => void; abort: () => void
 }
-
-type SpeechRecognitionConstructor = new () => SpeechRecognitionLike
-
-interface VoiceRecorderProps {
-  onTranscriptChange?: (transcript: string) => void
-  onRecordingChange?: (recording: boolean) => void
+function recognitionConstructor() {
+  const browser = window as Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }
+  return browser.SpeechRecognition ?? browser.webkitSpeechRecognition
 }
-
-function getSpeechRecognitionConstructor() {
-  if (typeof window === 'undefined') return undefined
-  const speechWindow = window as Window & {
-    SpeechRecognition?: SpeechRecognitionConstructor
-    webkitSpeechRecognition?: SpeechRecognitionConstructor
-  }
-  return speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition
+export interface VoiceRecorderHandle { stop: () => Promise<string> }
+interface Props {
+  recordingKey?: string
+  readOnly?: boolean
+  onTranscriptChange?: (value: string) => void
+  onRecordingChange?: (value: boolean) => void
 }
-
-function recognitionErrorMessage(error: string) {
-  if (error === 'not-allowed' || error === 'service-not-allowed') {
-    return 'Браузер не разрешил распознавание речи.'
-  }
-  if (error === 'language-not-supported') {
-    return 'Этот браузер пока не распознаёт люксембуржский язык (lb-LU).'
-  }
-  if (error === 'no-speech') return 'Речь не была распознана. Попробуйте записать ответ ещё раз.'
-  if (error === 'network') return 'Сервис распознавания речи сейчас недоступен.'
-  return 'Не удалось распознать речь. Запись всё равно можно прослушать и сравнить вручную.'
-}
-
-export function VoiceRecorder({ onTranscriptChange, onRecordingChange }: VoiceRecorderProps) {
-  const recorder = useRef<MediaRecorder | null>(null)
-  const recognition = useRef<SpeechRecognitionLike | null>(null)
-  const stream = useRef<MediaStream | null>(null)
-  const chunks = useRef<Blob[]>([])
-  const finalTranscript = useRef('')
-  const audioUrlRef = useRef<string>()
-  const onTranscriptChangeRef = useRef(onTranscriptChange)
-  const onRecordingChangeRef = useRef(onRecordingChange)
+export const VoiceRecorder = forwardRef<VoiceRecorderHandle, Props>(function VoiceRecorder({
+  recordingKey = 'free-practice', readOnly = false, onTranscriptChange, onRecordingChange,
+}, ref) {
   const [recording, setRecording] = useState(false)
-  const [audioUrl, setAudioUrl] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const [items, setItems] = useState<SavedRecording[]>([])
   const [transcript, setTranscript] = useState('')
-  const [recognitionState, setRecognitionState] = useState<'idle' | 'listening' | 'done' | 'error'>(
-    'idle',
-  )
-  const [recognitionError, setRecognitionError] = useState('')
   const [error, setError] = useState('')
-  const [recognitionAvailable] = useState(() => Boolean(getSpeechRecognitionConstructor()))
+  const [speechNote, setSpeechNote] = useState('')
+  const media = useRef<MediaRecorder | null>(null)
+  const recognition = useRef<Recognition | null>(null)
+  const stream = useRef<MediaStream | null>(null)
+  const alive = useRef(true)
+  const text = useRef('')
+  const transcriptCallback = useRef(onTranscriptChange)
+  const recordingCallback = useRef(onRecordingChange)
+  transcriptCallback.current = onTranscriptChange
+  recordingCallback.current = onRecordingChange
+  const finished = useRef<Promise<void>>(Promise.resolve())
+  const recognitionEnded = useRef<() => void>(() => {})
+  const stopRef = useRef<() => Promise<string>>(async () => '')
+  const keyRef = useRef(recordingKey)
+  keyRef.current = recordingKey
 
   useEffect(() => {
-    onTranscriptChangeRef.current = onTranscriptChange
-    onRecordingChangeRef.current = onRecordingChange
-  }, [onRecordingChange, onTranscriptChange])
+    alive.current = true
+    let cancelled = false
+    void loadRecordings(recordingKey).then(saved => {
+      if (!cancelled) setItems(saved)
+    }).catch(() => { if (!cancelled) setError('Хранилище записей недоступно. Скачайте важную запись до выхода.') })
+    return () => { cancelled = true; alive.current = false; void stopRef.current() }
+  }, [recordingKey])
 
-  useEffect(() => {
-    audioUrlRef.current = audioUrl
-  }, [audioUrl])
-
-  useEffect(() => () => {
-    recognition.current?.abort()
+  const stop = useCallback(async () => {
+    const active = media.current
+    if (active && active.state !== 'inactive') active.stop()
+    const speech = recognition.current
     recognition.current = null
-    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current)
-    stream.current?.getTracks().forEach((track) => track.stop())
+    try { speech?.stop() } catch { recognitionEnded.current() }
+    if (!speech) recognitionEnded.current()
+    await finished.current
+    if (alive.current) { setRecording(false); setBusy(false) }
+    recordingCallback.current?.(false)
+    return text.current
   }, [])
-
-  const updateTranscript = (value: string) => {
-    const normalized = value.replace(/\s+/g, ' ').trim()
-    setTranscript(normalized)
-    onTranscriptChangeRef.current?.(normalized)
-  }
-
-  const startRecognition = () => {
-    const Recognition = getSpeechRecognitionConstructor()
-    if (!Recognition) return
-
-    const activeRecognition = new Recognition()
-    recognition.current = activeRecognition
-    finalTranscript.current = ''
-    activeRecognition.lang = 'lb-LU'
-    activeRecognition.continuous = true
-    activeRecognition.interimResults = true
-    activeRecognition.maxAlternatives = 1
-    activeRecognition.onresult = (event) => {
-      let interimTranscript = ''
-      for (let index = event.resultIndex; index < event.results.length; index += 1) {
-        const result = event.results[index]
-        const recognized = result[0]?.transcript ?? ''
-        if (result.isFinal) finalTranscript.current = `${finalTranscript.current} ${recognized}`.trim()
-        else interimTranscript = `${interimTranscript} ${recognized}`.trim()
-      }
-      updateTranscript(`${finalTranscript.current} ${interimTranscript}`)
-    }
-    activeRecognition.onerror = (event) => {
-      if (event.error === 'aborted') return
-      setRecognitionState('error')
-      setRecognitionError(recognitionErrorMessage(event.error))
-    }
-    activeRecognition.onend = () => {
-      if (recognition.current === activeRecognition) recognition.current = null
-      setRecognitionState((current) => current === 'error' ? current : 'done')
-    }
-
-    try {
-      activeRecognition.start()
-      setRecognitionState('listening')
-    } catch {
-      recognition.current = null
-      setRecognitionState('error')
-      setRecognitionError('Не удалось запустить распознавание речи в этом браузере.')
-    }
-  }
+  stopRef.current = stop
+  useImperativeHandle(ref, () => ({ stop }), [stop])
 
   const start = async () => {
-    setError('')
-    setRecognitionError('')
-    setRecognitionState('idle')
-    updateTranscript('')
-    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current)
-    setAudioUrl(undefined)
-
-    if (!navigator.mediaDevices?.getUserMedia || !('MediaRecorder' in window)) {
-      setError('Запись голоса не поддерживается этим браузером.')
-      return
+    if (busy || recording) return
+    setBusy(true); setError(''); setSpeechNote(''); setTranscript(''); text.current = ''
+    transcriptCallback.current?.('')
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      setError('Запись не поддерживается. Можно ответить вслух и сравнить себя с образцом.'); setBusy(false); return
     }
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({ audio: true })
-      chunks.current = []
-      const activeRecorder = new MediaRecorder(stream.current)
-      recorder.current = activeRecorder
-      activeRecorder.addEventListener('dataavailable', (event) => {
-        if (event.data.size > 0) chunks.current.push(event.data)
+      const activeStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (!alive.current) { activeStream.getTracks().forEach(track => track.stop()); return }
+      stream.current = activeStream
+      const active = new MediaRecorder(activeStream)
+      media.current = active
+      const chunks: Blob[] = []
+      let endSpeech: () => void = () => {}
+      const speechDone = new Promise<void>(resolve => { endSpeech = resolve })
+      recognitionEnded.current = endSpeech
+      const Recognition = recognitionConstructor()
+      if (Recognition) {
+        const speech = new Recognition()
+        recognition.current = speech
+        speech.lang = 'lb-LU'; speech.continuous = true; speech.interimResults = true
+        speech.onresult = event => {
+          text.current = Array.from(event.results).map(result => result[0]?.transcript ?? '').join(' ').replace(/\s+/g, ' ').trim()
+          if (alive.current) { setTranscript(text.current); transcriptCallback.current?.(text.current) }
+        }
+        speech.onerror = event => {
+          if (alive.current && event.error !== 'aborted') setSpeechNote('Распознавание недоступно или неточно. Используйте запись для самопроверки.')
+          endSpeech()
+        }
+        speech.onend = endSpeech
+        try { speech.start() } catch { recognition.current = null; endSpeech(); setSpeechNote('Не удалось запустить распознавание.') }
+      } else { endSpeech(); setSpeechNote('Браузер не поддерживает распознавание. Аудиозапись работает отдельно.') }
+      const exercise = keyRef.current
+      active.addEventListener('dataavailable', event => { if (event.data.size) chunks.push(event.data) })
+      finished.current = new Promise<void>(resolve => {
+        active.addEventListener('stop', async () => {
+          activeStream.getTracks().forEach(track => track.stop())
+          if (media.current === active) media.current = null
+          await Promise.race([speechDone, new Promise<void>(done => window.setTimeout(done, 1800))])
+          // Do not accept late recognition events after this recording has finalized.
+          if (recognition.current) { recognition.current.onresult = null; try { recognition.current.abort() } catch { /* already ended */ } }
+          const item: SavedRecording = { id: crypto.randomUUID(), exercise, at: Date.now(), transcript: text.current, blob: new Blob(chunks, { type: active.mimeType || 'audio/webm' }) }
+          if (item.blob.size) {
+            if (alive.current) setItems(previous => [...previous, item].slice(-2))
+            try { await saveRecording(item) } catch {
+              if (alive.current) setError('Не удалось сохранить запись на устройстве. Скачайте её до выхода.')
+            }
+          }
+          resolve()
+        }, { once: true })
       })
-      activeRecorder.addEventListener('stop', () => {
-        const blob = new Blob(chunks.current, { type: activeRecorder.mimeType || 'audio/webm' })
-        if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current)
-        const nextAudioUrl = URL.createObjectURL(blob)
-        audioUrlRef.current = nextAudioUrl
-        setAudioUrl(nextAudioUrl)
-        stream.current?.getTracks().forEach((track) => track.stop())
-        stream.current = null
-        if (recorder.current === activeRecorder) recorder.current = null
-      })
-      activeRecorder.start()
-      setRecording(true)
-      onRecordingChangeRef.current?.(true)
-      startRecognition()
+      active.start()
+      setRecording(true); setBusy(false); recordingCallback.current?.(true)
     } catch {
-      stream.current?.getTracks().forEach((track) => track.stop())
-      stream.current = null
-      setError('Разрешите приложению доступ к микрофону.')
-      onRecordingChangeRef.current?.(false)
+      stream.current?.getTracks().forEach(track => track.stop())
+      setError('Разрешите доступ к микрофону или выполните упражнение вслух без записи.')
+      setBusy(false)
     }
   }
+  return <section className="voice-recorder">
+    {!readOnly && <button type="button" className={'record-button' + (recording ? ' recording' : '')} disabled={busy}
+      onClick={() => { if (recording) { setBusy(true); void stop() } else void start() }}>
+      {recording ? <CircleStop size={18} /> : <Mic size={18} />}
+      {busy ? 'Подождите…' : recording ? 'Остановить запись' : items.length ? 'Записать ещё одну попытку' : 'Записать и распознать ответ'}
+    </button>}
+    <p className="study-note">Запись хранится на этом устройстве: последние две попытки задания, не более 30 записей всего. Распознавание браузера может отправлять речь своему сервису; это не оценка произношения или смысла.</p>
+    {items.map((item, index) => <RecordingPlayer key={item.id} item={item} label={items.length > 1 ? 'Попытка ' + (index + 1) : 'Ваш ответ'} onDelete={() => {
+      void deleteRecording(item.id).then(() => setItems(current => current.filter(entry => entry.id !== item.id))).catch(() => setError('Не удалось удалить запись.'))
+    }} />)}
+    {transcript && <p aria-live="polite"><strong>Распознано браузером:</strong> <span lang="lb">{transcript}</span></p>}
+    {speechNote && <p className="study-note">{speechNote}</p>}
+    {error && <p className="record-error" role="status">{error}</p>}
+  </section>
+})
 
-  const stop = () => {
-    if (recorder.current?.state !== 'inactive') recorder.current?.stop()
-    recognition.current?.stop()
-    setRecording(false)
-    onRecordingChangeRef.current?.(false)
-  }
-
-  const clear = () => {
-    recognition.current?.abort()
-    recognition.current = null
-    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current)
-    audioUrlRef.current = undefined
-    setAudioUrl(undefined)
-    setRecognitionError('')
-    setRecognitionState('idle')
-    updateTranscript('')
-  }
-
-  return (
-    <div className="voice-recorder">
-      {!recording && !audioUrl && (
-        <button type="button" className="record-button" onClick={start}><Mic size={18} /> Записать и распознать ответ</button>
-      )}
-      {recording && (
-        <button type="button" className="record-button recording" onClick={stop}><CircleStop size={18} /> Остановить запись</button>
-      )}
-      {audioUrl && (
-        <div className="recording-result">
-          <audio src={audioUrl} controls aria-label="Запись вашего ответа" />
-          <button type="button" onClick={clear} aria-label="Удалить запись"><Trash2 size={18} /></button>
-        </div>
-      )}
-
-      {recognitionAvailable ? (
-        <div className={`speech-recognition-state ${recognitionState}`} aria-live="polite">
-          <Captions size={17} aria-hidden="true" />
-          <div>
-            {recognitionState === 'listening' && !transcript && <p>Слушаю люксембуржскую речь…</p>}
-            {transcript && <p><strong>Распознано:</strong> <span lang="lb">{transcript}</span></p>}
-            {recognitionState === 'done' && !transcript && !recognitionError && (
-              <p>Текст не распознан. Прослушайте запись и сравните ответ вручную.</p>
-            )}
-            {recognitionError && <p>{recognitionError}</p>}
-          </div>
-        </div>
-      ) : (
-        <div className="speech-recognition-state unsupported">
-          <Captions size={17} aria-hidden="true" />
-          <p>В этом браузере нет автоматического распознавания. Запись можно прослушать и сравнить вручную.</p>
-        </div>
-      )}
-      {error && <p className="record-error">{error}</p>}
-    </div>
-  )
+function RecordingPlayer({ item, label, onDelete }: { item: SavedRecording; label: string; onDelete: () => void }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => { const next = URL.createObjectURL(item.blob); setUrl(next); return () => URL.revokeObjectURL(next) }, [item.blob])
+  return <div className="saved-recording">
+    <strong>{label}</strong>
+    <audio src={url || undefined} controls aria-label={label} />
+    <div className="recording-links"><a href={url} download={'letz-answer-' + item.at + (item.blob.type.includes('mp4') ? '.mp4' : '.webm')}>Скачать запись</a><button type="button" onClick={onDelete} aria-label={'Удалить: ' + label}><Trash2 size={16} /></button></div>
+    {item.transcript && <details><summary>Распознанный текст</summary><p lang="lb">{item.transcript}</p></details>}
+  </div>
 }

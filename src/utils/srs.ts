@@ -11,6 +11,8 @@ export const newReview = (now = Date.now()): CardReview => ({
 })
 
 export function scheduleReview(current: CardReview | undefined, rating: Rating, now = Date.now()): CardReview {
+  // Optional early practice must not masquerade as a delayed memory test.
+  if (current && current.dueAt > now) return current
   const card = current ?? newReview(now)
   let intervalDays = card.intervalDays
   let ease = card.ease
@@ -40,7 +42,7 @@ export function scheduleReview(current: CardReview | undefined, rating: Rating, 
     dueAt = now + intervalDays * DAY
   }
 
-  return { dueAt, intervalDays, ease, repetitions, lapses, lastRating: rating }
+  return { dueAt, intervalDays, ease, repetitions, lapses, lastRating: rating, lastReviewedAt: now }
 }
 
 export function isDue(review: CardReview | undefined, now = Date.now()) {

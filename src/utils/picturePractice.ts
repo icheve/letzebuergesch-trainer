@@ -31,7 +31,8 @@ export function detectedPictureParts(text: string, exercise: PictureExercise) {
 }
 
 export function pictureCoverage(parts: Set<string>) {
-  return Math.round(parts.size / (pictureSteps.length + 1) * 100)
+  const included = pictureSteps.filter(step => parts.has(step.id)).length
+  return Math.round(included / pictureSteps.length * 100)
 }
 
 export function formatCountdown(seconds: number) {

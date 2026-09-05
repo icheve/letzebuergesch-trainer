@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { usePersistentState } from '../hooks/usePersistentState'
 import { BookOpen, ChevronDown, ChevronUp, Clock3, CookingPot, Dumbbell, Gift, Home, Images, Languages, MapPin, MessageSquareText, MonitorSmartphone, Volleyball } from 'lucide-react'
 import { analogueSentences, topics } from '../data/topics'
 import type { PicturePracticeMode, ProgressState, Topic } from '../types'
@@ -74,8 +74,8 @@ export function TopicsPage({
   progress: ProgressState
   completePicturePractice: (pictureId: string, mode: PicturePracticeMode, coverage: number) => void
 }) {
-  const [expanded, setExpanded] = useState('homeland')
-  const [section, setSection] = useState<'oral' | 'pictures'>('oral')
+  const [expanded, setExpanded] = usePersistentState('topic-expanded', 'homeland')
+  const [section, setSection] = usePersistentState<'oral' | 'pictures'>('topic-section', 'oral')
   const totalSentences = topics.reduce((sum, topic) => sum + topic.sentences.length, 0)
   const totalWords = topics.reduce((sum, topic) => sum + topic.vocabulary.length, 0)
 

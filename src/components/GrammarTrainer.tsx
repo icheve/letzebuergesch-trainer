@@ -31,6 +31,7 @@ import {
   firstSpeechError,
   grammarAnswerCorrect,
   grammarProgressLabel,
+  grammarMastered,
   speechAnswerCorrect,
 } from '../utils/grammar'
 import { shuffle, splitIntoTiles } from '../utils/text'
@@ -38,6 +39,8 @@ import { AudioButton } from './AudioButton'
 import { ExamTrainer } from './ExamTrainer'
 import { ExamCheatSheets } from './ExamCheatSheets'
 import { VoiceRecorder } from './VoiceRecorder'
+import { usePersistentState } from '../hooks/usePersistentState'
+import { MixedPractice } from './MixedPractice'
 
 type ExerciseStatus = 'idle' | 'wrong' | 'correct' | 'revealed'
 type LessonPhase = 'overview' | 'practice' | 'result'
@@ -56,7 +59,7 @@ interface OrderTile {
 }
 
 function resultText(score: number) {
-  if (score === 5) return 'Правило уверенно освоено'
+  if (score === 5) return 'Отличное первое закрепление'
   if (score === 4) return 'Хороший результат'
   return 'Правило стоит повторить ещё раз'
 }
@@ -73,14 +76,14 @@ function LessonMap({
   onCheatSheets: () => void
 }) {
   const now = Date.now()
-  const mastered = grammarLessons.filter((lesson) => (progress.grammarLessons[lesson.id]?.bestScore ?? 0) >= 4).length
+  const mastered = grammarLessons.filter((lesson) => grammarMastered(progress.grammarLessons[lesson.id], now)).length
   const due = grammarLessons.filter((lesson) => {
     const item = progress.grammarLessons[lesson.id]
     return item && item.dueAt <= now
   }).length
   const nextLesson = grammarLessons.find((lesson) => {
     const item = progress.grammarLessons[lesson.id]
-    return !item || item.dueAt <= now || item.bestScore < 4
+    return !item || item.dueAt <= now || item.lastScore < 4
   }) ?? grammarLessons[grammarLessons.length - 1]
   const nextProgress = progress.grammarLessons[nextLesson.id]
   const activeSession = progress.grammarSession && grammarLessonById[progress.grammarSession.lessonId]
@@ -120,7 +123,7 @@ function LessonMap({
       <div className="grammar-roadmap">
         {grammarBlocks.map((block) => {
           const lessons = grammarLessons.filter((lesson) => lesson.block === block.id)
-          const completed = lessons.filter((lesson) => (progress.grammarLessons[lesson.id]?.bestScore ?? 0) >= 4).length
+          const completed = lessons.filter((lesson) => grammarMastered(progress.grammarLessons[lesson.id], now)).length
           return (
             <section className="grammar-block" key={block.id}>
               <div className="grammar-block-heading">
@@ -131,7 +134,7 @@ function LessonMap({
                 {lessons.map((lesson) => {
                   const lessonProgress = progress.grammarLessons[lesson.id]
                   const status = grammarProgressLabel(lessonProgress, now)
-                  const masteredLesson = (lessonProgress?.bestScore ?? 0) >= 4 && lessonProgress!.dueAt > now
+                  const masteredLesson = grammarMastered(lessonProgress, now)
                   const dueLesson = Boolean(lessonProgress && lessonProgress.dueAt <= now)
                   return (
                     <button
@@ -146,7 +149,7 @@ function LessonMap({
                         <strong>{lesson.title}</strong>
                         <small>{lesson.subtitle}</small>
                       </span>
-                      {lessonProgress && <span className="grammar-score">{lessonProgress.bestScore}/5</span>}
+                      {lessonProgress && <span className="grammar-score">{lessonProgress.lastScore}/5</span>}
                       <ChevronRight size={19} />
                     </button>
                   )
@@ -161,8 +164,8 @@ function LessonMap({
         <span className="grammar-exam-icon"><MessageCircleQuestion size={24} /></span>
         <div>
           <p className="kicker">Итоговое применение</p>
-          <h2>Пробный устный экзамен</h2>
-          <p>Ответы на персональные темы, запись голоса и самостоятельная оценка.</p>
+          <h2>Устная практика</h2>
+          <p>Ответы на персональные темы, запись голоса и самостоятельная оценка. Это практика ответов, не полная симуляция экзамена.</p>
         </div>
         <button type="button" className="secondary-button" onClick={onExam}>
           Открыть <ArrowRight size={17} />
@@ -181,6 +184,7 @@ function LessonOverview({
   onBack: () => void
   onStart: () => void
 }) {
+  const [recapShown, setRecapShown] = useState(false)
   const [recapAnswer, setRecapAnswer] = useState('')
   const [recapStatus, setRecapStatus] = useState<'idle' | 'wrong' | 'correct'>('idle')
   const canStart = !lesson.recap || recapStatus === 'correct'
@@ -200,7 +204,7 @@ function LessonOverview({
         <p>{lesson.subtitle}</p>
       </section>
 
-      {lesson.revisits.length > 0 && (
+      {lesson.revisits.length > 0 && (!lesson.recap || recapShown) && (
         <section className="grammar-reminder-card">
           <div className="grammar-card-title"><RefreshCw size={19} /><div><strong>Уже знаем</strong><small>Эти конструкции снова встретятся в уроке</small></div></div>
           <div className="grammar-reminder-list">
@@ -216,7 +220,8 @@ function LessonOverview({
         <section className={`grammar-recap-card status-${recapStatus}`}>
           <p className="kicker">Активное напоминание</p>
           <h2>{lesson.recap.promptRu}</h2>
-          <div className="grammar-choice-list compact">
+          {!recapShown && <><p>Сначала произнесите ответ без вариантов и вспомните нужное правило.</p><button className="secondary-button" onClick={() => setRecapShown(true)}>Я попробовал — показать варианты</button></>}
+          {recapShown && <div className="grammar-choice-list compact">
             {lesson.recap.options.map((option) => (
               <button
                 type="button"
@@ -228,6 +233,7 @@ function LessonOverview({
               </button>
             ))}
           </div>
+          }
           {recapStatus === 'wrong' && <div className="grammar-inline-feedback error"><X size={17} /> Вспомните форму и попробуйте ещё раз.</div>}
           {recapStatus === 'correct' && <div className="grammar-inline-feedback success"><Check size={17} /> {lesson.recap.explanation}</div>}
           {recapStatus !== 'correct' && (
@@ -263,48 +269,40 @@ function LessonOverview({
 function ExercisePractice({
   lesson,
   initialSession,
+  attemptNumber,
   onBack,
   onSaveSession,
   onComplete,
 }: {
   lesson: GrammarLesson
   initialSession?: GrammarSession
+  attemptNumber: number
   onBack: () => void
   onSaveSession: (session?: GrammarSession) => void
   onComplete: (score: number) => void
 }) {
   const [index, setIndex] = useState(initialSession?.exerciseIndex ?? 0)
   const [score, setScore] = useState(initialSession?.firstTryCorrect ?? 0)
-  const [answer, setAnswer] = useState('')
-  const [status, setStatus] = useState<ExerciseStatus>('idle')
-  const [hadError, setHadError] = useState(false)
-  const [earnedPoint, setEarnedPoint] = useState(false)
-  const [available, setAvailable] = useState<OrderTile[]>([])
-  const [selected, setSelected] = useState<OrderTile[]>([])
-  const [speechTranscript, setSpeechTranscript] = useState('')
-  const [speechAttempt, setSpeechAttempt] = useState(0)
+  const exercise = lesson.exercises[index]
+  const draftKey = 'grammar:' + lesson.id + ':' + attemptNumber + ':' + index
+  const [answer, setAnswer] = usePersistentState(draftKey + ':answer', '')
+  const [status, setStatus] = usePersistentState<ExerciseStatus>(draftKey + ':status', 'idle')
+  const [hadError, setHadError] = usePersistentState(draftKey + ':had-error', false)
+  const [earnedPoint, setEarnedPoint] = usePersistentState(draftKey + ':earned', false)
+  const [available, setAvailable] = usePersistentState<OrderTile[]>(draftKey + ':available', () =>
+    shuffle(splitIntoTiles(exercise.answerLux).map((text, id) => ({ id, text }))))
+  const [selected, setSelected] = usePersistentState<OrderTile[]>(draftKey + ':selected', [])
+  const [speechTranscript, setSpeechTranscript] = usePersistentState(draftKey + ':transcript', '')
   const [speechRecording, setSpeechRecording] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
-  const exercise = lesson.exercises[index]
   const meta = exerciseMeta[exercise.kind]
   const ExerciseIcon = meta.icon
   const solution = exercise.solutionLux ?? exercise.answerLux
 
   useEffect(() => {
-    setAnswer('')
-    setStatus('idle')
-    setHadError(false)
-    setEarnedPoint(false)
-    setSpeechTranscript('')
-    setSpeechAttempt(0)
-    setSpeechRecording(false)
-    if (exercise.kind === 'order') {
-      const tiles = splitIntoTiles(exercise.answerLux).map((text, tileIndex) => ({ id: tileIndex, text }))
-      setAvailable(shuffle(tiles))
-      setSelected([])
-    }
-    window.setTimeout(() => inputRef.current?.focus(), 0)
-  }, [exercise.id, exercise.answerLux, exercise.kind])
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 0)
+    return () => window.clearTimeout(timer)
+  }, [exercise.id])
 
   const currentAnswer = exercise.kind === 'order' ? selected.map((tile) => tile.text).join(' ') : answer
 
@@ -342,7 +340,6 @@ function ExercisePractice({
       setHadError(true)
       setEarnedPoint(false)
       setSpeechTranscript('')
-      setSpeechAttempt((attempt) => attempt + 1)
       setSpeechRecording(false)
       setStatus('idle')
       return
@@ -442,16 +439,18 @@ function ExercisePractice({
           </label>
         )}
 
-        {exercise.kind === 'speak' && status !== 'correct' && (
+        {exercise.kind === 'speak' && (
           <div className="grammar-speaking-workspace">
             <VoiceRecorder
-              key={`${exercise.id}-${speechAttempt}`}
+              key={exercise.id}
+              recordingKey={'grammar:' + exercise.id}
+              readOnly={status === 'correct' || status === 'revealed'}
               onTranscriptChange={setSpeechTranscript}
               onRecordingChange={setSpeechRecording}
             />
             {status === 'idle' && (
               <>
-                <p>Скажите фразу без текста. Браузер попробует распознать люксембуржскую речь и проверить слова.</p>
+                <p>Скажите фразу без текста. Браузер может сравнить распознанные слова с образцом, но не проверяет смысл и произношение.</p>
                 <button
                   type="button"
                   className="primary-button wide"
@@ -472,13 +471,13 @@ function ExercisePractice({
                 {speechCorrect === true && (
                   <div className="grammar-speech-check success">
                     <CheckCircle2 size={19} />
-                    <p><strong>Слова распознаны верно.</strong> Ответ совпадает с образцом.</p>
+                    <p><strong>Текст совпал с образцом.</strong> Это не оценка произношения.</p>
                   </div>
                 )}
                 {speechCorrect === false && (
                   <div className="grammar-speech-check error">
                     <CircleAlert size={19} />
-                    <p><strong>Есть отличие.</strong> {speechError || 'Распознанный текст не совпадает с образцом.'}</p>
+                    <p><strong>Распознанный текст отличается.</strong> {speechError || 'Распознанный текст не совпадает с образцом.'}</p>
                   </div>
                 )}
                 {!hasSpeechTranscript && (
@@ -495,7 +494,7 @@ function ExercisePractice({
                   {speechCorrect === false && (
                     <>
                       <button type="button" className="primary-button" onClick={() => rateSpeech(false)}>Записать ещё раз</button>
-                      <button type="button" className="secondary-button" onClick={acceptSpeechOverride}>Распознано неточно — засчитать</button>
+                      <button type="button" className="secondary-button" onClick={acceptSpeechOverride}>Мой ответ верный — самооценка</button>
                     </>
                   )}
                   {!hasSpeechTranscript && (
@@ -593,11 +592,13 @@ export function GrammarTrainer({
   rateExam,
   saveGrammarSession,
   completeGrammarLesson,
+  recordTransfer,
 }: {
   progress: ProgressState
   rateExam: (id: string, rating: 'hard' | 'good' | 'easy') => void
   saveGrammarSession: (session?: GrammarSession) => void
   completeGrammarLesson: (lessonId: string, score: number) => void
+  recordTransfer: (id: string, correct: boolean) => void
 }) {
   const resumedLesson = progress.grammarSession ? grammarLessonById[progress.grammarSession.lessonId] : undefined
   const [lesson, setLesson] = useState<GrammarLesson | undefined>(resumedLesson)
@@ -605,6 +606,7 @@ export function GrammarTrainer({
   const [resultScore, setResultScore] = useState(0)
   const [exam, setExam] = useState(false)
   const [cheatSheets, setCheatSheets] = useState(false)
+  const [mixed, setMixed] = useState(false)
 
   const nextLesson = useMemo(() => lesson
     ? grammarLessons.find((item) => item.number === lesson.number + 1)
@@ -622,7 +624,6 @@ export function GrammarTrainer({
   const backToMap = () => {
     setLesson(undefined)
     setPhase('overview')
-    saveGrammarSession(undefined)
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
@@ -658,14 +659,16 @@ export function GrammarTrainer({
 
   if (cheatSheets && !lesson) return <ExamCheatSheets onCourse={() => setCheatSheets(false)} />
 
+  if (mixed) return <MixedPractice progress={progress} recordTransfer={recordTransfer} onBack={() => setMixed(false)} />
+
   if (!lesson) {
     return (
-      <LessonMap
+      <><div className="grammar-mixed-entry"><button className="secondary-button" onClick={() => setMixed(true)}>Смешанная практика · применить правила в темах</button></div><LessonMap
         progress={progress}
         onOpen={openLesson}
         onExam={() => setExam(true)}
         onCheatSheets={() => setCheatSheets(true)}
-      />
+      /></>
     )
   }
   if (phase === 'overview') return <LessonOverview lesson={lesson} onBack={backToMap} onStart={start} />
@@ -675,6 +678,7 @@ export function GrammarTrainer({
         key={`${lesson.id}-${progress.grammarSession?.exerciseIndex ?? 0}`}
         lesson={lesson}
         initialSession={progress.grammarSession?.lessonId === lesson.id ? progress.grammarSession : undefined}
+        attemptNumber={progress.grammarLessons[lesson.id]?.attempts ?? 0}
         onBack={() => setPhase('overview')}
         onSaveSession={saveGrammarSession}
         onComplete={finish}

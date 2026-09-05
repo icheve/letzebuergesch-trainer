@@ -69,23 +69,29 @@ export function nextGrammarProgress(
   now = Date.now(),
 ): GrammarLessonProgress {
   const baseInterval = score === 5 ? 7 : score >= 4 ? 3 : 1
-  const intervalDays = previous && score >= 4
+  const delayed = Boolean(previous && now >= previous.dueAt && now - previous.completedAt >= 86_400_000)
+  const intervalDays = previous && score >= 4 && delayed
     ? Math.min(30, Math.max(baseInterval, previous.intervalDays * 2))
-    : baseInterval
+    : previous && score >= 4 ? previous.intervalDays : baseInterval
 
   return {
     attempts: (previous?.attempts ?? 0) + 1,
     bestScore: Math.max(previous?.bestScore ?? 0, score),
     lastScore: score,
     completedAt: now,
-    dueAt: now + intervalDays * 86_400_000,
+    dueAt: previous && !delayed && score >= 4 ? previous.dueAt : now + intervalDays * 86_400_000,
     intervalDays,
+    delayedSuccesses: score >= 4 ? (previous?.delayedSuccesses ?? 0) + (delayed ? 1 : 0) : 0,
   }
 }
 
 export function grammarProgressLabel(progress: GrammarLessonProgress | undefined, now = Date.now()) {
   if (!progress) return 'Новый урок'
+  if (progress.lastScore < 4) return 'Нужно закрепить'
   if (progress.dueAt <= now) return 'Пора повторить'
-  if (progress.bestScore >= 4) return 'Освоено'
-  return 'Нужно закрепить'
+  return (progress.delayedSuccesses ?? 0) > 0 ? 'Подтверждено повторением' : 'Первое закрепление'
+}
+
+export function grammarMastered(progress: GrammarLessonProgress | undefined, now = Date.now()) {
+  return Boolean(progress && progress.lastScore >= 4 && (progress.delayedSuccesses ?? 0) > 0 && progress.dueAt > now)
 }

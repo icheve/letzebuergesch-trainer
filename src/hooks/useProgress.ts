@@ -1,49 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { DailyActivity, GrammarSession, PicturePracticeMode, ProgressState, Rating, SentenceDeck } from '../types'
+import type { DailyActivity, GrammarSession, PicturePracticeMode, ProgressState, Rating, SentenceDeck, VocabularySkill } from '../types'
 import { nextGrammarProgress } from '../utils/grammar'
-import { scheduleReview } from '../utils/srs'
-
-const STORAGE_KEY = 'letzebuergesch-28-progress-v1'
-const EMPTY: ProgressState = {
-  reviews: {},
-  sentenceAttempts: {},
-  sentenceDecks: {},
-  sentenceTopic: 'all',
-  examRatings: {},
-  grammarLessons: {},
-  picturePractice: {},
-  activity: [],
-}
+import { isDue, newReview, scheduleReview } from '../utils/srs'
+import { EMPTY_PROGRESS, migrateProgress, readStored, STORAGE_KEY, writeStored } from '../utils/storage'
 
 function localDate(date = new Date()) {
   return date.toLocaleDateString('sv-SE')
 }
 
 function loadProgress(): ProgressState {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY)
-    if (!saved) return EMPTY
-    const parsed = JSON.parse(saved)
-    return {
-      ...EMPTY,
-      ...parsed,
-      sentenceDecks: parsed.sentenceDecks ?? {},
-      sentenceTopic: parsed.sentenceTopic ?? 'all',
-      grammarLessons: parsed.grammarLessons ?? {},
-      grammarSession: parsed.grammarSession,
-      picturePractice: parsed.picturePractice ?? {},
-      activity: (parsed.activity ?? []).map((day: DailyActivity) => ({ ...day, grammar: day.grammar ?? 0 })),
-    }
-  } catch {
-    return EMPTY
-  }
+  return migrateProgress(readStored(STORAGE_KEY, EMPTY_PROGRESS))
 }
 
 export function useProgress() {
   const [progress, setProgress] = useState<ProgressState>(loadProgress)
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(progress))
+    writeStored(STORAGE_KEY, progress)
   }, [progress])
 
   const addActivity = useCallback((field: keyof Omit<DailyActivity, 'date'>) => {
@@ -52,20 +25,47 @@ export function useProgress() {
       const existing = current.activity.find((day) => day.date === date)
       const activity = existing
         ? current.activity.map((day) => day.date === date ? { ...day, [field]: day[field] + 1 } : day)
-        : [...current.activity, { date, words: 0, sentences: 0, exam: 0, grammar: 0, [field]: 1 }].slice(-180)
+        : [...current.activity, { date, words: 0, sentences: 0, exam: 0, grammar: 0, listening: 0, [field]: 1 }].slice(-180)
       return { ...current, activity }
     })
   }, [])
 
-  const reviewCard = useCallback((cardId: string, rating: Rating) => {
-    setProgress((current) => ({
+  const reviewCard = useCallback((cardId: string, rating: Rating, meta?: { skill: VocabularySkill; assisted: boolean; extra: boolean }) => {
+    const at = Date.now()
+    const id = crypto.randomUUID()
+    setProgress((current) => {
+      const previous = current.reviews[cardId]
+      const scheduled = !meta?.extra && isDue(previous, at)
+      const skill = meta?.skill ?? 'meaning'
+      const oldSkill = current.wordSkills[cardId]?.[skill]
+      const lastExposure = current.reviewHistory.filter(attempt => attempt.cardId === cardId).at(-1)?.at ?? previous?.lastReviewedAt
+      const independent = rating !== 'again' && !meta?.assisted
+      return {
+        ...current,
+        reviews: { ...current.reviews, ...(scheduled ? { [cardId]: scheduleReview(previous, rating, at) } : {}) },
+        introducedWords: { ...current.introducedWords, [cardId]: current.introducedWords[cardId] ?? (previous ? 0 : at) },
+        reviewHistory: [...current.reviewHistory, { id, cardId, at, skill, rating, assisted: meta?.assisted ?? false, scheduled, elapsedDays: lastExposure ? (at - lastExposure) / 86_400_000 : 0 }],
+        wordSkills: { ...current.wordSkills, [cardId]: { ...current.wordSkills[cardId], [skill]: {
+          attempts: (oldSkill?.attempts ?? 0) + 1,
+          independent: (oldSkill?.independent ?? 0) + (independent ? 1 : 0),
+          lastAt: at, lastCorrect: independent,
+        } } },
+      }
+    })
+    addActivity('words')
+  }, [addActivity])
+
+  const introduceWord = useCallback((cardId: string) => {
+    const at = Date.now()
+    setProgress(current => current.reviews[cardId] ? current : ({
       ...current,
-      reviews: { ...current.reviews, [cardId]: scheduleReview(current.reviews[cardId], rating) },
+      introducedWords: { ...current.introducedWords, [cardId]: at },
+      reviews: { ...current.reviews, [cardId]: { ...newReview(at), dueAt: at + 600_000, lastReviewedAt: at } },
     }))
     addActivity('words')
   }, [addActivity])
 
-  const recordSentence = useCallback((sentenceId: string, correct: boolean) => {
+  const recordSentence = useCallback((sentenceId: string, correct: boolean, independent = correct) => {
     setProgress((current) => {
       const previous = current.sentenceAttempts[sentenceId] ?? { correct: 0, total: 0 }
       return {
@@ -76,7 +76,7 @@ export function useProgress() {
         },
       }
     })
-    addActivity('sentences')
+    if (correct && independent) addActivity('sentences')
   }, [addActivity])
 
   const saveSentenceDeck = useCallback((key: string, deck: SentenceDeck) => {
@@ -95,7 +95,7 @@ export function useProgress() {
       ...current,
       examRatings: { ...current.examRatings, [sentenceId]: rating },
     }))
-    addActivity('grammar')
+    addActivity('exam')
   }, [addActivity])
 
   const saveGrammarSession = useCallback((session?: GrammarSession) => {
@@ -138,17 +138,37 @@ export function useProgress() {
   }, [addActivity])
 
   const resetProgress = useCallback(() => {
-    setProgress(EMPTY)
+    setProgress(EMPTY_PROGRESS)
+  }, [])
+
+  const recordOral = useCallback((id: string, independent: boolean) => {
+    setProgress(current => {
+      const old = current.oralAttempts[id]
+      return { ...current, oralAttempts: { ...current.oralAttempts, [id]: { total: (old?.total ?? 0) + 1, independent: (old?.independent ?? 0) + (independent ? 1 : 0), lastAt: Date.now() } } }
+    })
+    addActivity('exam')
+  }, [addActivity])
+
+  const recordTransfer = useCallback((id: string, correct: boolean) => {
+    const at = Date.now()
+    setProgress(current => {
+      const old = current.transferAttempts[id]
+      return { ...current, transferAttempts: { ...current.transferAttempts, [id]: { total: (old?.total ?? 0) + 1, correct: (old?.correct ?? 0) + (correct ? 1 : 0), lastAt: at, dueAt: at + (correct ? 7 : 1) * 86_400_000 } } }
+    })
   }, [])
 
   const today = useMemo(() => progress.activity.find((day) => day.date === localDate()) ?? {
-    date: localDate(), words: 0, sentences: 0, exam: 0, grammar: 0,
+    date: localDate(), words: 0, sentences: 0, exam: 0, grammar: 0, listening: 0,
   }, [progress.activity])
 
   return {
     progress,
     today,
     reviewCard,
+    introduceWord,
+    recordOral,
+    recordTransfer,
+    recordListening: () => addActivity('listening'),
     recordSentence,
     saveSentenceDeck,
     selectSentenceTopic,
