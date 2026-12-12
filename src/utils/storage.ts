@@ -1,5 +1,6 @@
 import type { ProgressState } from '../types'
 import { initialSchedules } from './srs'
+import { wasShopping } from '../data/household'
 
 export const STORAGE_KEY = 'letzebuergesch-28-progress-v1'
 export const DRAFT_PREFIX = 'letz-28-draft:'
@@ -67,6 +68,18 @@ export function migrateProgress(input: unknown): ProgressState {
     result.schedules[id] ??= initialSchedules(review.dueAt,'production',migrationTime)
   }
   result.sentenceTopic = typeof input.sentenceTopic === 'string' ? input.sentenceTopic : 'all'
+  const mixed = result.sentenceDecks.housework
+  if (mixed && !result.sentenceDecks.shopping && mixed.order.some(wasShopping)) {
+    if (result.sentenceTopic === 'housework' && wasShopping(mixed.order[mixed.cursor] ?? '')) {
+      result.sentenceTopic = 'shopping'
+    }
+    for (const id of ['shopping', 'housework']) {
+      const keep = (key: string) => wasShopping(key) === (id === 'shopping')
+      result.sentenceDecks[id] = {
+        order: mixed.order.filter(keep), cursor: mixed.order.slice(0, mixed.cursor).filter(keep).length, cycle: mixed.cycle,
+      }
+    }
+  }
   if (validSession(input.grammarSession)) result.grammarSession = input.grammarSession as ProgressState['grammarSession']
   result.activity = Array.isArray(input.activity) ? input.activity.filter(record).filter(day => typeof day.date === 'string').map(day => ({
     date: day.date as string,
@@ -85,6 +98,8 @@ export function validDraft(key: string, value: unknown): boolean {
   if (['word-topic', 'topic-expanded'].includes(name)) return typeof value === 'string'
   if (name === 'word-skill') return oneOf(value, ['auto', ...skills])
   if (name === 'sentence-mode') return oneOf(value, ['oral', 'builder'])
+  if (name === 'phrase-source') return oneOf(value, ['all','reported','materials','practice'])
+  if (name === 'phrase-seed' || name.startsWith('phrasing:')) return numeric(value) && Number.isSafeInteger(value)
   if (name === 'topic-section') return oneOf(value, ['oral', 'pictures'])
   if (name === 'navigation') return oneOf(value, ['home', 'words', 'sentences', 'grammar', 'topics', 'pictures', 'listening', 'transfer', 'backup', 'mistakes'])
   if (name.startsWith('grammar:')) {

@@ -59,6 +59,8 @@ export interface VocabularyContext {
 }
 
 export interface SentenceItem {
+  prompt?: import('./data/examPrompts').PromptInfo
+  sample?: boolean
   id: string
   questionLux: string
   questionRu: string
@@ -75,7 +77,7 @@ export interface Topic {
   eyebrow: string
   color: TopicColor
   icon: 'home' | 'languages' | 'housing' | 'media' | 'leisure' | 'sport' | 'gift' | 'cooking'
-    | 'clothes' | 'housework' | 'health' | 'transport' | 'work' | 'reading' | 'personal' | 'music' | 'hobbies' | 'travel' | 'family' | 'seasons'
+    | 'clothes' | 'housework' | 'shopping' | 'health' | 'transport' | 'work' | 'reading' | 'personal' | 'music' | 'hobbies' | 'travel' | 'family' | 'seasons'
   vocabulary: VocabularyCard[]
   sentences: SentenceItem[]
 }

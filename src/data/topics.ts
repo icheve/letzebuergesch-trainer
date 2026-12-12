@@ -1,6 +1,8 @@
 import type { SentenceItem, Topic, VocabularyCard } from '../types'
 import { generalVocabulary } from './generalVocabulary'
 import { newTopics } from './newTopics'
+import { extraPrompts, existingPrompts } from './examPrompts'
+import { householdContexts, splitHousehold } from './household'
 import { decemberContexts, decemberTopics } from './decemberTopics'
 import { newVocabularyContexts } from './newVocabularyContexts'
 import { vocabularyContexts } from './vocabularyContexts'
@@ -175,6 +177,14 @@ const housing: Topic = {
 }
 
 export const topics: Topic[] = [homeland, languages, housing, ...newTopics, ...decemberTopics]
+  .flatMap(splitHousehold)
+  .map(topic => ({
+    ...topic,
+    sentences: [
+      ...topic.sentences.map(item => ({ ...item, prompt: existingPrompts[item.id] })),
+      ...(extraPrompts[topic.id] ?? []),
+    ],
+  }))
 
 export const vocabularyTopicOptions = [
   { id: 'general', titleRu: 'Общее' },
@@ -185,7 +195,7 @@ export const allVocabulary = [
   ...topics.flatMap((topic) =>
     topic.vocabulary.map((card) => ({
       ...card,
-      ...(vocabularyContexts[card.id] ?? newVocabularyContexts[card.id] ?? decemberContexts[card.id]),
+      ...(vocabularyContexts[card.id] ?? newVocabularyContexts[card.id] ?? decemberContexts[card.id] ?? householdContexts[card.id]),
       topicId: topic.id,
       topicTitle: topic.titleRu,
     })),
@@ -197,9 +207,10 @@ export const allVocabulary = [
   })),
 ]
 
-export const verifiedSentences = topics.flatMap((topic) =>
-  topic.sentences.map((item) => ({ ...item, topicId: topic.id, topicTitle: topic.titleRu, kind: 'verified' as const })),
+const topicSentences = topics.flatMap((topic) =>
+  topic.sentences.map((item) => ({ ...item, topicId: topic.id, topicTitle: topic.titleRu, kind: item.sample ? 'analogue' as const : 'verified' as const })),
 )
+export const verifiedSentences = topicSentences.filter(item => !item.sample)
 
 export const analogueSentences = [
   {
@@ -276,4 +287,4 @@ export const analogueSentences = [
   },
 ]
 
-export const allSentences = [...verifiedSentences, ...analogueSentences]
+export const allSentences = [...topicSentences, ...analogueSentences]

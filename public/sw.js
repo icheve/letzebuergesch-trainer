@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'letz-28-'
-const CACHE = CACHE_PREFIX + 'v8'
+const CACHE = CACHE_PREFIX + 'v9'
 const SCOPE = new URL('./', self.registration.scope)
 const INDEX = new URL('index.html', SCOPE).href
 const OPTIONAL = [

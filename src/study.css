@@ -8,6 +8,13 @@
 .recall-ratings { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0; }
 .recall-ratings > button { flex: 1 1 130px; min-height: 46px; justify-content: center; }
 .study-select { display: flex; flex-direction: column; gap: 9px; margin: 16px 0; font-size: 14px; font-weight: 600; }
+.phrase-filters { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); margin: 16px 0; }
+.phrase-filters label { margin: 0; gap: 5px; min-width: 0; }
+.phrase-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 16px 0 6px; font-size: 13px; }
+.phrase-meta strong { width: 100%; font-size: 15px; }
+.phrase-meta span, .phrase-meta a { color: #215e53; background: #e4f1ed; border-radius: 8px; padding: 5px 8px; }
+.sentence-screen .rephrase { min-height: 44px; font-size: 14px; }
+@media (min-width: 560px) { .phrase-filters { grid-template-columns: 2fr 3fr; } }
 .study-select select, .study-select input { min-height: 46px; width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); }
 .study-checkbox { display: flex; align-items: flex-start; gap: 12px; margin: 18px 0; font-size: 15px; line-height: 1.45; text-align: left; cursor: pointer; }
 .study-checkbox input { width: 22px; height: 22px; margin: 0; flex-shrink: 0; accent-color: var(--green); }

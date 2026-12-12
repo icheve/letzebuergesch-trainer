@@ -55,6 +55,7 @@ export default function App() {
       if (!topicId) writeStored(DRAFT_PREFIX+'word-skill','auto')
     }
     if (target === 'sentences') {
+      writeStored(DRAFT_PREFIX + 'phrase-source', 'all')
       if (topicId) state.selectSentenceTopic(topicId)
       else writeStored(DRAFT_PREFIX+'sentence-mode','oral')
     }

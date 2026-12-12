@@ -5,15 +5,15 @@ import { allSentences, allVocabulary, analogueSentences, topics, verifiedSentenc
 
 describe('learning content', () => {
   it('contains the complete PDF and OneNote corpus', () => {
-    expect(topics).toHaveLength(20)
+    expect(topics).toHaveLength(21)
     expect(verifiedSentences).toHaveLength(544)
-    expect(allVocabulary).toHaveLength(180)
+    expect(allVocabulary).toHaveLength(189)
     expect(allVocabulary.filter((item) => item.topicId === 'general')).toHaveLength(11)
   })
 
   it('keeps analogues separate from verified answers', () => {
     expect(analogueSentences).toHaveLength(18)
-    expect(allSentences).toHaveLength(562)
+    expect(allSentences).toHaveLength(666)
     expect(verifiedSentences.every((item) => item.kind === 'verified')).toBe(true)
     expect(analogueSentences.every((item) => item.kind === 'analogue')).toBe(true)
   })

@@ -1,6 +1,7 @@
 import { usePersistentState } from '../hooks/usePersistentState'
 import { Shirt, ShoppingCart, HeartPulse, TramFront, BriefcaseBusiness, UserRound, Music, Palette, Plane, Users, SunSnow, BookOpen, ChevronDown, ChevronUp, Clock3, CookingPot, Dumbbell, Gift, Home, Images, Languages, MapPin, MessageSquareText, MonitorSmartphone, Volleyball } from 'lucide-react'
-import { analogueSentences, topics } from '../data/topics'
+import { allSentences, topics, verifiedSentences } from '../data/topics'
+import { reported } from '../utils/prompts'
 import type { PicturePracticeMode, ProgressState, Topic } from '../types'
 import { PictureTrainer } from './PictureTrainer'
 
@@ -14,7 +15,8 @@ const icons = {
   gift: Gift,
   cooking: CookingPot,
   clothes: Shirt,
-  housework: ShoppingCart,
+  housework: Home,
+  shopping: ShoppingCart,
   health: HeartPulse,
   transport: TramFront,
   work: BriefcaseBusiness,
@@ -30,6 +32,8 @@ const sources: Record<string, string> = {
   homeland: 'okHEEMECHTSLAND.pdf',
   languages: 'Sproochen.pdf',
   housing: 'Wunnuert (2).pdf',
+  housework: 'Luxembourgish.one · De Stot maachen',
+  shopping: 'Luxembourgish.one · Akafen',
   media: 'Luxembourgish.one · Medien',
   leisure: 'Luxembourgish.one · Fräizäit',
   sport: 'Luxembourgish.one · Sport',
@@ -79,7 +83,8 @@ function TopicCard({ topic, progress, expanded, onToggle, onStart }: {
             <button type="button" className="primary-button" onClick={() => onStart(topic.id, 'sentences')}>Фразы по теме</button>
             <button type="button" className="secondary-button" onClick={() => onStart(topic.id, 'words')}>Лексика по теме</button>
           </div>
-          <p className="source-note">Источник: <span>{sources[topic.id] ?? 'Luxembourgish.one · ' + topic.titleLux}</span></p>
+          <p className="source-note">Материалы: <span>{sources[topic.id] ?? 'Luxembourgish.one · ' + topic.titleLux}</span></p>
+          <p className="study-note">По рассказам сдававших: {topic.sentences.filter(reported).length} · С вариантами вопроса: {topic.sentences.filter(s => s.prompt?.variants.length).length}</p>
         </div>
       )}
     </article>
@@ -97,14 +102,13 @@ export function TopicsPage({
 }) {
   const [expanded, setExpanded] = usePersistentState('topic-expanded', 'homeland')
   const [section, setSection] = usePersistentState<'oral' | 'pictures'>('topic-section', 'oral')
-  const totalSentences = topics.reduce((sum, topic) => sum + topic.sentences.length, 0)
   const totalWords = topics.reduce((sum, topic) => sum + topic.vocabulary.length, 0)
 
   return (
     <main className="screen topics-screen">
       <section className="screen-heading">
         <div><p className="kicker">Подготовка устного ответа</p><h1>Темы</h1></div>
-        <div className="counter-pill">{section === 'oral' ? `${topics.length} тем` : '5 картинок'}</div>
+        <div className="counter-pill">{section === 'oral' ? `${topics.length} тема` : '5 картинок'}</div>
       </section>
       <div className="section-switch" role="tablist" aria-label="Раздел тем">
         <button type="button" className={section === 'oral' ? 'active' : ''} onClick={() => setSection('oral')}><MessageSquareText size={18} /> Устные темы</button>
@@ -112,7 +116,7 @@ export function TopicsPage({
       </div>
       {section === 'oral' ? (
         <>
-          <p className="topics-intro">Персональные ответы — <strong>{totalSentences}</strong>, слова по темам — <strong>{totalWords}</strong>, дополнительные фразы — <strong>{analogueSentences.length}</strong>. Выберите тему, чтобы начать тренировку.</p>
+          <p className="topics-intro">Всего заданий — <strong>{allSentences.length}</strong>, из них по рассказам сдававших — <strong>{allSentences.filter(reported).length}</strong>. Слов по темам — <strong>{totalWords}</strong>.</p>
           <div className="topics-list">
             {topics.map((topic) => (
               <TopicCard
@@ -127,7 +131,7 @@ export function TopicsPage({
           </div>
           <aside className="content-note">
             <BookOpen size={21} />
-            <div><strong>Персональные формулировки</strong><p>Упражнения основаны на Ваших готовых ответах из PDF и OneNote. Дополнительные аналоги добавляются отдельно и не заменяют персональный материал.</p></div>
+            <div><strong>Откуда вопросы</strong><p>В основе — {verifiedSentences.length} ответов из ваших материалов. Часть вопросов совпадает с рассказами кандидатов. Вопросы по памяти и по <a href="https://kirillv.com/sproochentest-insights" target="_blank" rel="noreferrer">сводке отчётов</a> передают смысл, это не официальные билеты. Ответы-примеры можно менять под себя в устной тренировке.</p></div>
           </aside>
         </>
       ) : (
