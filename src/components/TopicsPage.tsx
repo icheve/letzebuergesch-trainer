@@ -32,7 +32,7 @@ function TopicCard({ topic, progress, expanded, onToggle }: {
   onToggle: () => void
 }) {
   const Icon = icons[topic.icon]
-  const trained = topic.sentences.filter((item) => progress.sentenceAttempts[item.id] || progress.examRatings[item.id]).length
+  const trained = topic.sentences.filter((item) => progress.oralAttempts[item.id] || progress.sentenceAttempts[item.id]?.correct || progress.examRatings[item.id]).length
   const words = topic.vocabulary.filter((item) => progress.reviews[item.id]?.repetitions).length
   const percent = Math.round((trained + words) / (topic.sentences.length + topic.vocabulary.length) * 100)
 

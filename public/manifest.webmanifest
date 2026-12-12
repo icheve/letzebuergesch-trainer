@@ -1,6 +1,6 @@
 {
-  "name": "Lëtzebuergesch 28",
-  "short_name": "Lëtz 28",
+  "name": "Lëtzebuergesch",
+  "short_name": "Lëtz",
   "description": "Персональная подготовка к экзамену по люксембуржскому языку",
   "start_url": "./",
   "display": "standalone",

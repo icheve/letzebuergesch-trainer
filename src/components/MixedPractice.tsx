@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { ProgressState } from '../types'
 import { usePersistentState } from '../hooks/usePersistentState'
 import { dayKey } from '../utils/studyQueue'
@@ -10,6 +11,9 @@ export function MixedPractice({ progress, recordTransfer, onBack }: {
   const today = dayKey()
   const [session, setSession] = usePersistentState('transfer:' + today, () => ({ ids: transferQueue(progress).map(item => item.id), cursor: 0 }))
   const current = transferItems.find(item => item.id === session.ids[session.cursor])
+  useEffect(() => {
+    if (session.ids.length) setSession(session)
+  }, [session,setSession])
   return <main className="screen">
     <button className="back-button" onClick={onBack}>Назад</button>
     <h1>Правила в новых контекстах</h1>

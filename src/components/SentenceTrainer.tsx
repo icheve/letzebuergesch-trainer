@@ -86,10 +86,10 @@ function SentenceBuilder({ id, current, onNext, onCheck }: {
           const result = applySentenceHint(selected, available)
           if (result.correctedPosition >= 0) setDraft({ ...draft, selected: result.selected, available: result.available, hintCount: hintCount + 1, status: 'idle' })
         }}><Lightbulb size={17} />Подсказка{hintCount ? ' · ' + hintCount : ''}</button>
-        <button className="primary-button" disabled={available.length > 0 || !selected.length} onClick={() => {
+        <button className="primary-button" disabled={status === 'wrong' || available.length > 0 || !selected.length} onClick={() => {
           const correct = normalizeAnswer(selected.map(tile => tile.text).join(' ')) === normalizeAnswer(current.answerLux)
           setDraft({ ...draft, status: correct ? 'correct' : 'wrong', hadError: hadError || !correct })
-          onCheck(correct, correct && !hintCount && !hadError)
+          if (!hadError || correct) onCheck(correct, correct && !hintCount && !hadError)
         }}>Проверить</button>
       </div>}
   </>

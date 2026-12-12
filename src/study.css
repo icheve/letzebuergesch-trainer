@@ -24,7 +24,13 @@
 .skill-summary span { text-align: right; }
 .skill-summary small { font-size: 13px; line-height: 1.5; color: #52655f; }
 .skill-summary h2 { font-size: 24px; }
-.readiness-ring span { font-size: 11px; }
+.readiness-ring span { font-size: 11px; line-height:1.15; text-align:center; text-transform:none; color:#dcece7; }
+.readiness-ring { width:92px; height:92px; }
+.readiness-ring::before { width:80px; height:80px; }
+.readiness-ring div { gap:3px; }
+.countdown-card .countdown-note { font-size:14px; color:#e7f2ef; }
+.dashboard .section-title > span { font-size:15px; }
+.mistake-row span { min-width:0; overflow-wrap:anywhere; }
 .storage-banner, .update-banner { position: relative; z-index: 40; padding: 16px; background: #fff0c9; color: #543b15; font-size: 15px; line-height: 1.5; }
 .storage-banner button, .update-banner button { padding: 8px 12px; margin-left: 8px; border: 1px solid currentColor; border-radius: 8px; background: transparent; cursor: pointer; }
 .grammar-mixed-entry { padding: 20px 22px 0; }
@@ -71,4 +77,38 @@ a.primary-button { display: flex; text-decoration: none; justify-content: center
   .picture-timer { font-size: 19px; }
   .goal-track { display: none; }
   .goal-row { grid-template-columns: auto 1fr auto; }
+}
+.plan-next { margin-bottom: 14px; gap: 10px; }
+.dashboard .goal-row { grid-template-columns: auto minmax(0,1fr) 60px auto; }
+.dashboard .goal-copy { min-width: 0; }
+.dashboard .goal-copy strong { white-space: normal; line-height: 1.35; }
+.dashboard .goal-copy small { line-height: 1.5; }
+.mistake-link, .mistake-row {
+  display:flex; align-items:center; gap:12px; width:100%; min-height:58px;
+  padding:15px; text-align:left; color:var(--ink); background:var(--paper);
+  border:0; border-bottom:1px solid var(--line); cursor:pointer; font-weight:700;
+}
+.mistake-link { margin:16px 0; border-radius:16px; border:1px solid var(--line); }
+.mistake-link span, .mistake-row small { display:block; font-size:14px; font-weight:400; color:#465f57; }
+.mistake-row { justify-content:space-between; line-height:1.55; }
+.mistake-link span { margin-left:auto; }
+.mistake-row:disabled { cursor:default; background:#f9f8f3; }
+.mistake-row:enabled small:last-child { color:var(--green); font-weight:700; }
+.practice-feedback { background:#e2eee7; padding:16px; border-radius:16px; }
+.vocabulary-screen .recall-ratings, .vocabulary-practice-card .recall-ratings { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.vocabulary-practice-card .recall-ratings button { flex-direction:column; display:flex; padding:10px; gap:4px; }
+.recall-ratings small { font-size:12px; font-weight:400; }
+.study-detail { font-size:14px; line-height:1.6; margin-bottom:12px; }
+.study-detail summary { cursor:pointer; color:var(--green); font-weight:700; }
+.study-detail p { margin:4px 0; }
+.bottom-nav button span { font-size:12px; }
+@media (max-width:480px) {
+  .dashboard .goal-row { grid-template-columns:auto minmax(0,1fr) auto; }
+  .bottom-nav button span { font-size:11px; }
+  .section-switch button { padding:8px; }
+  .builder-actions { flex-wrap:wrap; }
+  .builder-actions .text-button { font-size:13px; }
+  .brand-copy small { font-size:10px; letter-spacing:0.03em; }
+  .picture-mode-grid button { display:block; text-align:left; }
+  .picture-mode-grid button > div { width:100%; }
 }

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'letz-28-'
-const CACHE = CACHE_PREFIX + 'v6'
+const CACHE = CACHE_PREFIX + 'v7'
 const SCOPE = new URL('./', self.registration.scope)
 const INDEX = new URL('index.html', SCOPE).href
 const OPTIONAL = [
@@ -11,7 +11,8 @@ const REQUIRED = ['./manifest.webmanifest', './icon.svg', './icon-192.png', './i
 async function cacheOptional(cache) {
   const files = [...OPTIONAL]
   try {
-    const response = await fetch(new URL('./audio/lod/manifest.json', SCOPE), { signal: AbortSignal.timeout(10000) })
+    const manifestUrl = new URL('./audio/lod/manifest.json', SCOPE)
+    const response = await cache.match(manifestUrl) || await fetch(manifestUrl, { signal: AbortSignal.timeout(10000) })
     if (response.ok) {
       const manifest = await response.clone().json()
       await cache.put(new URL('./audio/lod/manifest.json', SCOPE), response)
@@ -24,6 +25,7 @@ async function cacheOptional(cache) {
       const file = files[index++]
       try {
         const url = new URL(file, SCOPE)
+        if (await cache.match(url)) continue
         const response = await fetch(url, { signal: AbortSignal.timeout(10000) })
         if (response.ok) await cache.put(url, response)
       } catch { /* cache on demand when online again */ }
@@ -55,7 +57,7 @@ self.addEventListener('message', event => {
 })
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url)
-  const insideScope = SCOPE.pathname === '/' ? url.pathname.startsWith('/') : (url.pathname === SCOPE.pathname || url.pathname.startsWith(SCOPE.pathname + '/'))
+  const insideScope = url.pathname.startsWith(SCOPE.pathname)
   if (event.request.method !== 'GET' || url.origin !== SCOPE.origin || !insideScope) return
   event.respondWith((async () => {
     const cache = await caches.open(CACHE)

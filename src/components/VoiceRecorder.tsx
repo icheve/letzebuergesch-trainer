@@ -33,6 +33,7 @@ export const VoiceRecorder = forwardRef<VoiceRecorderHandle, Props>(function Voi
   const recognition = useRef<Recognition | null>(null)
   const stream = useRef<MediaStream | null>(null)
   const alive = useRef(true)
+  const requestId = useRef(0)
   const text = useRef('')
   const transcriptCallback = useRef(onTranscriptChange)
   const recordingCallback = useRef(onRecordingChange)
@@ -54,6 +55,7 @@ export const VoiceRecorder = forwardRef<VoiceRecorderHandle, Props>(function Voi
   }, [recordingKey])
 
   const stop = useCallback(async () => {
+    requestId.current++
     const active = media.current
     if (active && active.state !== 'inactive') active.stop()
     const speech = recognition.current
@@ -70,6 +72,7 @@ export const VoiceRecorder = forwardRef<VoiceRecorderHandle, Props>(function Voi
 
   const start = async () => {
     if (busy || recording) return
+    const request = ++requestId.current
     setBusy(true); setError(''); setSpeechNote(''); setTranscript(''); text.current = ''
     transcriptCallback.current?.('')
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
@@ -77,7 +80,7 @@ export const VoiceRecorder = forwardRef<VoiceRecorderHandle, Props>(function Voi
     }
     try {
       const activeStream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      if (!alive.current) { activeStream.getTracks().forEach(track => track.stop()); return }
+      if (!alive.current || request !== requestId.current) { activeStream.getTracks().forEach(track => track.stop()); return }
       stream.current = activeStream
       const active = new MediaRecorder(activeStream)
       media.current = active
@@ -101,6 +104,7 @@ export const VoiceRecorder = forwardRef<VoiceRecorderHandle, Props>(function Voi
         speech.onend = endSpeech
         try { speech.start() } catch { recognition.current = null; endSpeech(); setSpeechNote('Не удалось запустить распознавание.') }
       } else { endSpeech(); setSpeechNote('Браузер не поддерживает распознавание. Аудиозапись работает отдельно.') }
+      const activeSpeech = recognition.current
       const exercise = keyRef.current
       active.addEventListener('dataavailable', event => { if (event.data.size) chunks.push(event.data) })
       finished.current = new Promise<void>(resolve => {
@@ -109,7 +113,7 @@ export const VoiceRecorder = forwardRef<VoiceRecorderHandle, Props>(function Voi
           if (media.current === active) media.current = null
           await Promise.race([speechDone, new Promise<void>(done => window.setTimeout(done, 1800))])
           // Do not accept late recognition events after this recording has finalized.
-          if (recognition.current) { recognition.current.onresult = null; try { recognition.current.abort() } catch { /* already ended */ } }
+          if (activeSpeech) { activeSpeech.onresult = null; try { activeSpeech.abort() } catch { /* already ended */ } }
           const item: SavedRecording = { id: crypto.randomUUID(), exercise, at: Date.now(), transcript: text.current, blob: new Blob(chunks, { type: active.mimeType || 'audio/webm' }) }
           if (item.blob.size) {
             if (alive.current) setItems(previous => [...previous, item].slice(-2))

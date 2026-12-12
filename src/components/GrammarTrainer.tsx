@@ -42,6 +42,7 @@ import { VoiceRecorder } from './VoiceRecorder'
 import { usePersistentState } from '../hooks/usePersistentState'
 import { MixedPractice } from './MixedPractice'
 
+type TrackRule = (kind: 'grammar', id: string, success: boolean) => void
 type ExerciseStatus = 'idle' | 'wrong' | 'correct' | 'revealed'
 type LessonPhase = 'overview' | 'practice' | 'result'
 
@@ -81,10 +82,10 @@ function LessonMap({
     const item = progress.grammarLessons[lesson.id]
     return item && item.dueAt <= now
   }).length
-  const nextLesson = grammarLessons.find((lesson) => {
-    const item = progress.grammarLessons[lesson.id]
-    return !item || item.dueAt <= now || item.lastScore < 4
-  }) ?? grammarLessons[grammarLessons.length - 1]
+  const nextLesson = grammarLessons.filter(lesson => progress.grammarLessons[lesson.id]?.dueAt <= now)
+    .sort((a,b) => progress.grammarLessons[a.id].dueAt - progress.grammarLessons[b.id].dueAt)[0]
+    ?? grammarLessons.find(lesson => !progress.grammarLessons[lesson.id])
+    ?? grammarLessons.slice().sort((a,b) => progress.grammarLessons[a.id].dueAt - progress.grammarLessons[b.id].dueAt)[0]
   const nextProgress = progress.grammarLessons[nextLesson.id]
   const activeSession = progress.grammarSession && grammarLessonById[progress.grammarSession.lessonId]
 
@@ -270,12 +271,14 @@ function ExercisePractice({
   lesson,
   initialSession,
   attemptNumber,
+  recordMistake,
   onBack,
   onSaveSession,
   onComplete,
 }: {
   lesson: GrammarLesson
   initialSession?: GrammarSession
+  recordMistake: TrackRule
   attemptNumber: number
   onBack: () => void
   onSaveSession: (session?: GrammarSession) => void
@@ -309,6 +312,7 @@ function ExercisePractice({
   const check = () => {
     if (!currentAnswer.trim()) return
     const correct = grammarAnswerCorrect(exercise, currentAnswer)
+    if (!hadError) recordMistake('grammar', exercise.id, correct)
     if (!correct) {
       setStatus('wrong')
       setHadError(true)
@@ -336,6 +340,7 @@ function ExercisePractice({
   const revealSpeech = () => setStatus('revealed')
 
   const rateSpeech = (successful: boolean) => {
+    if (!hadError) recordMistake('grammar', exercise.id, successful)
     if (!successful) {
       setHadError(true)
       setEarnedPoint(false)
@@ -345,12 +350,6 @@ function ExercisePractice({
       return
     }
     setEarnedPoint(!hadError)
-    setStatus('correct')
-  }
-
-  const acceptSpeechOverride = () => {
-    setHadError(true)
-    setEarnedPoint(false)
     setStatus('correct')
   }
 
@@ -494,7 +493,7 @@ function ExercisePractice({
                   {speechCorrect === false && (
                     <>
                       <button type="button" className="primary-button" onClick={() => rateSpeech(false)}>Записать ещё раз</button>
-                      <button type="button" className="secondary-button" onClick={acceptSpeechOverride}>Мой ответ верный — самооценка</button>
+                      <button type="button" className="secondary-button" onClick={() => rateSpeech(true)}>Мой ответ верный — самооценка</button>
                     </>
                   )}
                   {!hasSpeechTranscript && (
@@ -593,11 +592,13 @@ export function GrammarTrainer({
   saveGrammarSession,
   completeGrammarLesson,
   recordTransfer,
+  recordMistake,
 }: {
   progress: ProgressState
   rateExam: (id: string, rating: 'hard' | 'good' | 'easy') => void
   saveGrammarSession: (session?: GrammarSession) => void
   completeGrammarLesson: (lessonId: string, score: number) => void
+  recordMistake: TrackRule
   recordTransfer: (id: string, correct: boolean) => void
 }) {
   const resumedLesson = progress.grammarSession ? grammarLessonById[progress.grammarSession.lessonId] : undefined
@@ -629,7 +630,7 @@ export function GrammarTrainer({
 
   const start = () => {
     if (!lesson) return
-    saveGrammarSession({ lessonId: lesson.id, exerciseIndex: 0, firstTryCorrect: 0 })
+    if (progress.grammarSession?.lessonId !== lesson.id) saveGrammarSession({ lessonId: lesson.id, exerciseIndex: 0, firstTryCorrect: 0 })
     setPhase('practice')
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
@@ -678,6 +679,7 @@ export function GrammarTrainer({
         key={`${lesson.id}-${progress.grammarSession?.exerciseIndex ?? 0}`}
         lesson={lesson}
         initialSession={progress.grammarSession?.lessonId === lesson.id ? progress.grammarSession : undefined}
+        recordMistake={recordMistake}
         attemptNumber={progress.grammarLessons[lesson.id]?.attempts ?? 0}
         onBack={() => setPhase('overview')}
         onSaveSession={saveGrammarSession}

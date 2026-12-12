@@ -64,6 +64,10 @@ export function PictureTrainer({ progress, onComplete }: {
     <p className="study-note">По данным <a href="https://www.inll.lu/fr/sproochentest/" target="_blank" rel="noreferrer">INLL</a>, устная часть состоит из двух заданий примерно по 5 минут. Здесь тренируется только описание; короткий режим — дополнительное упражнение.</p>
   </>
   const step = pictureSteps[draft.step] ?? pictureSteps[0]
+  const saveNote = (note: string) => {
+    const notes = pictureSteps.map((_, index) => index === draft.step ? note : draft.notes[index] ?? '')
+    setDraft({ ...draft, notes })
+  }
   const activeTimed = draft.mode !== 'guided'
   return <>
     <div className="picture-practice-topbar">
@@ -80,10 +84,10 @@ export function PictureTrainer({ progress, onComplete }: {
         <section className="picture-guide-card">
           <h2>{step.title}</h2><p>{step.prompt}</p>
           <div className="picture-starters">{step.starters.map(starter => <button key={starter} lang="lb" onClick={() => {
-            const notes = [...draft.notes]; notes[draft.step] = starter; setDraft({ ...draft, notes })
+            saveNote(starter)
           }}>{starter}</button>)}</div>
           <label className="picture-note-field"><span>Ваша заметка (необязательно)</span><textarea lang="lb" value={draft.notes[draft.step] ?? ''} onChange={event => {
-            const notes = [...draft.notes]; notes[draft.step] = event.target.value; setDraft({ ...draft, notes })
+            saveNote(event.target.value)
           }} /></label>
           <button className="text-button" onClick={() => setDraft({ ...draft, revealed: !draft.revealed })}>{draft.revealed ? 'Скрыть образец шага' : 'Показать образец шага'}</button>
           {draft.revealed && <p lang="lb">{exercise.sampleByStep[draft.step]}</p>}

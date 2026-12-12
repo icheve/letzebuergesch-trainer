@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { allVocabulary } from '../data/topics'
 import { EMPTY_PROGRESS } from './storage'
 import { delayedRecallStats, vocabularyQueue } from './studyQueue'
-import { scheduleReview } from './srs'
+import { scheduleReview, initialSchedules, summary } from './srs'
 const now = new Date('2026-09-05T12:00:00Z').getTime()
 const day = 86400000
 describe('scheduled vocabulary queue', () => {
   it('does not recycle future cards when the due queue is empty', () => {
-    const reviews = Object.fromEntries(allVocabulary.map(card => [card.id, scheduleReview(undefined, 'good', now)]))
+    const reviews = Object.fromEntries(allVocabulary.map(card => [card.id, summary(initialSchedules(now + 2 * day))]))
     const progress = { ...EMPTY_PROGRESS, reviews }
     expect(vocabularyQueue(progress, 'all', now).cards).toHaveLength(0)
     expect(vocabularyQueue(progress, 'all', now).nextAt).toBe(now + 2 * day)
@@ -20,11 +20,11 @@ describe('scheduled vocabulary queue', () => {
   })
   it('orders due cards before new ones', () => {
     const card = allVocabulary[10]
-    const reviews = { [card.id]: scheduleReview(undefined, 'again', now - day) }
+    const reviews = { [card.id]: summary(initialSchedules(now - day)) }
     expect(vocabularyQueue({ ...EMPTY_PROGRESS, reviews }, 'all', now).cards[0].id).toBe(card.id)
   })
   it('does not extend or shorten intervals during early practice', () => {
-    const future = scheduleReview(undefined, 'good', now)
+    const future = scheduleReview(initialSchedules(now).production, 'good', now)
     expect(scheduleReview(future, 'easy', now)).toBe(future)
     expect(scheduleReview(future, 'again', now)).toBe(future)
   })

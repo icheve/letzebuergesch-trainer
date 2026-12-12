@@ -1,50 +1,53 @@
-import type { CardReview, Rating } from '../types'
+import { createEmptyCard, fsrs, Rating as Grade, type Card } from 'ts-fsrs'
+import type { CardReview, Rating, SkillSchedule, VocabularySkill, ProgressState } from '../types'
 
-const DAY = 24 * 60 * 60 * 1000
+const engine = fsrs({ request_retention: 0.90, enable_fuzz: false, learning_steps: ['10m'], relearning_steps: ['10m'] })
+const grades = { again: Grade.Again, hard: Grade.Hard, good: Grade.Good, easy: Grade.Easy } as const
+export const skills = ['production', 'listening', 'meaning'] as const
+export const skillNames = { production: 'Сказать', listening: 'Понять на слух', meaning: 'Вспомнить значение' }
+export const day = 86_400_000
 
-export const newReview = (now = Date.now()): CardReview => ({
-  dueAt: now,
-  intervalDays: 0,
-  ease: 2.5,
-  repetitions: 0,
-  lapses: 0,
-})
-
-export function scheduleReview(current: CardReview | undefined, rating: Rating, now = Date.now()): CardReview {
-  // Optional early practice must not masquerade as a delayed memory test.
-  if (current && current.dueAt > now) return current
-  const card = current ?? newReview(now)
-  let intervalDays = card.intervalDays
-  let ease = card.ease
-  let repetitions = card.repetitions
-  let lapses = card.lapses
-  let dueAt = now
-
-  if (rating === 'again') {
-    intervalDays = 0
-    ease = Math.max(1.3, ease - 0.2)
-    repetitions = 0
-    lapses += 1
-    dueAt = now + 10 * 60 * 1000
-  } else if (rating === 'hard') {
-    intervalDays = Math.max(1, Math.round((intervalDays || 1) * 1.2))
-    ease = Math.max(1.3, ease - 0.15)
-    repetitions += 1
-    dueAt = now + intervalDays * DAY
-  } else if (rating === 'good') {
-    intervalDays = repetitions === 0 ? 2 : Math.max(2, Math.round(intervalDays * ease))
-    repetitions += 1
-    dueAt = now + intervalDays * DAY
-  } else {
-    intervalDays = repetitions === 0 ? 4 : Math.max(4, Math.round(intervalDays * ease * 1.3))
-    ease += 0.15
-    repetitions += 1
-    dueAt = now + intervalDays * DAY
-  }
-
-  return { dueAt, intervalDays, ease, repetitions, lapses, lastRating: rating, lastReviewedAt: now }
+function unseen(dueAt: number): SkillSchedule {
+  return { dueAt, stability: 0, difficulty: 0, reps: 0, lapses: 0, state: 0, scheduledDays: 0, steps: 0 }
 }
 
-export function isDue(review: CardReview | undefined, now = Date.now()) {
-  return !review || review.dueAt <= now
+// Legacy reviews did not identify which skill was tested. Preserve the deadline
+// without attributing successful recall or made-up FSRS memory parameters.
+export function initialSchedules(dueAt: number, first: VocabularySkill = 'production', introducedAt = dueAt) {
+  const others = skills.filter(skill => skill !== first)
+  return Object.fromEntries([first, ...others].map((skill, i) => [skill, unseen(i === 0 ? dueAt : Math.max(dueAt,introducedAt) + i * day)])) as Record<VocabularySkill, SkillSchedule>
+}
+
+export function schedulesFor(progress: ProgressState, id: string) {
+  const saved = progress.schedules[id]
+  if (saved) return saved
+  const old = progress.reviews[id]
+  return old ? initialSchedules(old.dueAt) : undefined
+}
+
+export function scheduleReview(current: SkillSchedule, rating: Rating, now = Date.now()): SkillSchedule {
+  if (current.dueAt > now) return current
+  const card: Card = {
+    ...createEmptyCard(new Date(current.dueAt)),
+    state: current.state, reps: current.reps, lapses: current.lapses,
+    stability: current.stability, difficulty: current.difficulty,
+    scheduled_days: current.scheduledDays, learning_steps: current.steps,
+    last_review: current.lastAt === undefined ? undefined : new Date(current.lastAt),
+  }
+  const next = engine.next(card, new Date(now), grades[rating]).card
+  return {
+    dueAt: next.due.getTime(), lastAt: now, stability: next.stability, difficulty: next.difficulty,
+    state: next.state, reps: next.reps, lapses: next.lapses, scheduledDays: next.scheduled_days,
+    steps: next.learning_steps,
+  }
+}
+
+// Compatibility summary for existing topic progress and backups.
+export function summary(schedules: Record<VocabularySkill, SkillSchedule>, previous?: CardReview, rating?: Rating, at?: number): CardReview {
+  const next = skills.map(skill => schedules[skill]).sort((a,b) => a.dueAt - b.dueAt)[0]
+  return {
+    dueAt: next.dueAt, intervalDays: next.scheduledDays, ease: previous?.ease ?? 2.5,
+    repetitions: (previous?.repetitions ?? 0) + Number(!!rating && rating !== 'again'),
+    lapses: (previous?.lapses ?? 0) + Number(rating === 'again'), lastRating: rating, lastReviewedAt: at,
+  }
 }

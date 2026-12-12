@@ -3,6 +3,27 @@ export type LessonSection = 'main' | 'past' | 'followup'
 export type Rating = 'again' | 'hard' | 'good' | 'easy'
 export type PicturePracticeMode = 'guided' | 'memory' | 'exam'
 export type VocabularySkill = 'production' | 'meaning' | 'listening'
+export interface SkillSchedule {
+  dueAt: number
+  lastAt?: number
+  stability: number
+  difficulty: number
+  reps: number
+  lapses: number
+  state: 0 | 1 | 2 | 3
+  scheduledDays: number
+  steps: number
+}
+export type MistakeKind = VocabularySkill | 'order' | 'oral' | 'grammar' | 'transfer'
+export interface Mistake {
+  kind: MistakeKind
+  source: string
+  count: number
+  lastAt: number
+  dueAt: number
+  streak: number
+  reviewedAt?: number
+}
 export interface ReviewAttempt {
   id: string
   cardId: string
@@ -75,6 +96,7 @@ export interface DailyActivity {
   exam: number
   grammar: number
   listening: number
+  practice?: number
 }
 
 export interface GrammarLessonProgress {
@@ -108,6 +130,8 @@ export interface PicturePracticeProgress {
 }
 
 export interface ProgressState {
+  schedules: Record<string, Record<VocabularySkill, SkillSchedule>>
+  mistakes: Record<string, Mistake>
   reviews: Record<string, CardReview>
   sentenceAttempts: Record<string, { correct: number; total: number }>
   sentenceDecks: Record<string, SentenceDeck>

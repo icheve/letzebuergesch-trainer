@@ -14,7 +14,10 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     const wasControlled = Boolean(navigator.serviceWorker.controller)
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (wasControlled) window.dispatchEvent(new Event('letz-update-ready'))
+      if (wasControlled) {
+        navigator.serviceWorker.controller?.postMessage('CACHE_OPTIONAL')
+        window.dispatchEvent(new Event('letz-update-ready'))
+      }
     })
     navigator.serviceWorker.register('./sw.js').then(registration => {
       void registration.update()
