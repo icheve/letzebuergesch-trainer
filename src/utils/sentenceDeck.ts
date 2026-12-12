@@ -65,7 +65,10 @@ export function reconcileSentenceDeck(
 
   if (isUnchanged) return deck
 
-  const nextRemaining = shuffle([...remaining, ...added], random)
+  // Keep the open exercise (and its saved draft) when new topics arrive.
+  const nextRemaining = remaining[0] === deck.order[safeCursor] && remaining.length
+    ? [remaining[0], ...shuffle([...remaining.slice(1), ...added], random)]
+    : shuffle([...remaining, ...added], random)
   if (nextRemaining.length === 0) {
     return {
       order: shuffledCycle(ids, seen.at(-1), random),

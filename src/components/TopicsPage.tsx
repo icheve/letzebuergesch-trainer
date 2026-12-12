@@ -1,5 +1,5 @@
 import { usePersistentState } from '../hooks/usePersistentState'
-import { BookOpen, ChevronDown, ChevronUp, Clock3, CookingPot, Dumbbell, Gift, Home, Images, Languages, MapPin, MessageSquareText, MonitorSmartphone, Volleyball } from 'lucide-react'
+import { Shirt, ShoppingCart, HeartPulse, TramFront, BriefcaseBusiness, UserRound, Music, Palette, Plane, Users, SunSnow, BookOpen, ChevronDown, ChevronUp, Clock3, CookingPot, Dumbbell, Gift, Home, Images, Languages, MapPin, MessageSquareText, MonitorSmartphone, Volleyball } from 'lucide-react'
 import { analogueSentences, topics } from '../data/topics'
 import type { PicturePracticeMode, ProgressState, Topic } from '../types'
 import { PictureTrainer } from './PictureTrainer'
@@ -13,6 +13,18 @@ const icons = {
   sport: Dumbbell,
   gift: Gift,
   cooking: CookingPot,
+  clothes: Shirt,
+  housework: ShoppingCart,
+  health: HeartPulse,
+  transport: TramFront,
+  work: BriefcaseBusiness,
+  reading: BookOpen,
+  personal: UserRound,
+  music: Music,
+  hobbies: Palette,
+  travel: Plane,
+  family: Users,
+  seasons: SunSnow,
 }
 const sources: Record<string, string> = {
   homeland: 'okHEEMECHTSLAND.pdf',
@@ -25,7 +37,10 @@ const sources: Record<string, string> = {
   cooking: 'Luxembourgish.one · Kachen',
 }
 
-function TopicCard({ topic, progress, expanded, onToggle }: {
+type StartTopic = (id: string, mode: 'words' | 'sentences') => void
+
+function TopicCard({ topic, progress, expanded, onToggle, onStart }: {
+  onStart: StartTopic
   topic: Topic
   progress: ProgressState
   expanded: boolean
@@ -60,7 +75,11 @@ function TopicCard({ topic, progress, expanded, onToggle }: {
             <div><span>Прошедшее время</span><strong>{topic.sentences.filter((item) => item.section === 'past').length}</strong></div>
             <div><span>Уточнения экзаменатора</span><strong>{topic.sentences.filter((item) => item.section === 'followup').length}</strong></div>
           </div>
-          <p className="source-note">Источник: <span>{sources[topic.id]}</span></p>
+          <div className="recall-ratings">
+            <button type="button" className="primary-button" onClick={() => onStart(topic.id, 'sentences')}>Фразы по теме</button>
+            <button type="button" className="secondary-button" onClick={() => onStart(topic.id, 'words')}>Лексика по теме</button>
+          </div>
+          <p className="source-note">Источник: <span>{sources[topic.id] ?? 'Luxembourgish.one · ' + topic.titleLux}</span></p>
         </div>
       )}
     </article>
@@ -70,7 +89,9 @@ function TopicCard({ topic, progress, expanded, onToggle }: {
 export function TopicsPage({
   progress,
   completePicturePractice,
+  onStart,
 }: {
+  onStart: StartTopic
   progress: ProgressState
   completePicturePractice: (pictureId: string, mode: PicturePracticeMode, coverage: number) => void
 }) {
@@ -91,12 +112,13 @@ export function TopicsPage({
       </div>
       {section === 'oral' ? (
         <>
-          <p className="topics-intro">В приложении уже <strong>{totalSentences} персональных ответа</strong>, <strong>{totalWords} слов</strong> и <strong>{analogueSentences.length} дополнительных фраз</strong>. Новые PDF можно добавлять в папку проекта.</p>
+          <p className="topics-intro">Персональные ответы — <strong>{totalSentences}</strong>, слова по темам — <strong>{totalWords}</strong>, дополнительные фразы — <strong>{analogueSentences.length}</strong>. Выберите тему, чтобы начать тренировку.</p>
           <div className="topics-list">
             {topics.map((topic) => (
               <TopicCard
                 key={topic.id}
                 topic={topic}
+                onStart={onStart}
                 progress={progress}
                 expanded={expanded === topic.id}
                 onToggle={() => setExpanded((value) => value === topic.id ? '' : topic.id)}

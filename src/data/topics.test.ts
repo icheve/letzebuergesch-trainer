@@ -1,22 +1,34 @@
 import { describe, expect, it } from 'vitest'
+import { decemberTopics } from './decemberTopics'
+import audioFiles from '../../public/audio/lod/manifest.json'
 import { allSentences, allVocabulary, analogueSentences, topics, verifiedSentences } from './topics'
 
 describe('learning content', () => {
   it('contains the complete PDF and OneNote corpus', () => {
-    expect(topics).toHaveLength(8)
-    expect(verifiedSentences).toHaveLength(207)
-    expect(allVocabulary).toHaveLength(120)
+    expect(topics).toHaveLength(20)
+    expect(verifiedSentences).toHaveLength(544)
+    expect(allVocabulary).toHaveLength(180)
     expect(allVocabulary.filter((item) => item.topicId === 'general')).toHaveLength(11)
   })
 
   it('keeps analogues separate from verified answers', () => {
     expect(analogueSentences).toHaveLength(18)
-    expect(allSentences).toHaveLength(225)
+    expect(allSentences).toHaveLength(562)
     expect(verifiedSentences.every((item) => item.kind === 'verified')).toBe(true)
     expect(analogueSentences.every((item) => item.kind === 'analogue')).toBe(true)
   })
 
+  it('includes all twelve December topics with three sections and cached vocabulary', () => {
+    expect(decemberTopics.map(t => t.sentences.length)).toEqual([27,32,27,28,28,28,28,27,27,29,28,28])
+    for (const topic of decemberTopics) {
+      expect(topic.vocabulary).toHaveLength(5)
+      for (const card of topic.vocabulary) expect(audioFiles).toContain(card.lodId.toLowerCase() + '.m4a')
+      expect(new Set(topic.sentences.map(item => item.section))).toEqual(new Set(['main','past','followup']))
+    }
+  })
+
   it('uses unique IDs and complete Russian translations', () => {
+    expect(new Set(topics.map(topic => topic.id)).size).toBe(topics.length)
     const ids = [...allVocabulary, ...allSentences].map((item) => item.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(allVocabulary.every((item) => item.russian.trim().length > 0)).toBe(true)

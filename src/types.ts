@@ -75,6 +75,7 @@ export interface Topic {
   eyebrow: string
   color: TopicColor
   icon: 'home' | 'languages' | 'housing' | 'media' | 'leisure' | 'sport' | 'gift' | 'cooking'
+    | 'clothes' | 'housework' | 'health' | 'transport' | 'work' | 'reading' | 'personal' | 'music' | 'hobbies' | 'travel' | 'family' | 'seasons'
   vocabulary: VocabularyCard[]
   sentences: SentenceItem[]
 }

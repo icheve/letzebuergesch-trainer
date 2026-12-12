@@ -1,6 +1,7 @@
 import type { SentenceItem, Topic, VocabularyCard } from '../types'
 import { generalVocabulary } from './generalVocabulary'
 import { newTopics } from './newTopics'
+import { decemberContexts, decemberTopics } from './decemberTopics'
 import { newVocabularyContexts } from './newVocabularyContexts'
 import { vocabularyContexts } from './vocabularyContexts'
 
@@ -173,7 +174,7 @@ const housing: Topic = {
   ],
 }
 
-export const topics: Topic[] = [homeland, languages, housing, ...newTopics]
+export const topics: Topic[] = [homeland, languages, housing, ...newTopics, ...decemberTopics]
 
 export const vocabularyTopicOptions = [
   { id: 'general', titleRu: 'Общее' },
@@ -184,7 +185,7 @@ export const allVocabulary = [
   ...topics.flatMap((topic) =>
     topic.vocabulary.map((card) => ({
       ...card,
-      ...(vocabularyContexts[card.id] ?? newVocabularyContexts[card.id]),
+      ...(vocabularyContexts[card.id] ?? newVocabularyContexts[card.id] ?? decemberContexts[card.id]),
       topicId: topic.id,
       topicTitle: topic.titleRu,
     })),

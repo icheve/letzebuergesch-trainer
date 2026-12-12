@@ -15,20 +15,11 @@ export function TopicFilter({
   options?: TopicOption[]
 }) {
   return (
-    <div className="topic-filter" role="group" aria-label="Выбор темы">
-      <button type="button" className={value === 'all' ? 'active' : ''} onClick={() => onChange('all')}>
-        Все
-      </button>
-      {options.map((topic) => (
-        <button
-          type="button"
-          key={topic.id}
-          className={value === topic.id ? 'active' : ''}
-          onClick={() => onChange(topic.id)}
-        >
-          {topic.titleRu}
-        </button>
-      ))}
-    </div>
+    <label className="study-select">Тема
+      <select aria-label="Выбор темы" value={value} onChange={event => onChange(event.target.value)}>
+        <option value="all">Все темы</option>
+        {options.map(topic => <option key={topic.id} value={topic.id}>{topic.titleRu}</option>)}
+      </select>
+    </label>
   )
 }

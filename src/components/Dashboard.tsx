@@ -56,7 +56,7 @@ export function Dashboard({
   now: number
   progress: ProgressState
   today: DailyActivity
-  onNavigate: (tab: NavigationTarget) => void
+  onNavigate: (tab: NavigationTarget, topicId?: string) => void
   canInstall: boolean
   installed: boolean
   onInstall: () => void
@@ -125,7 +125,7 @@ export function Dashboard({
           {topics.map((topic) => {
             const trained = topic.sentences.filter((item) => progress.oralAttempts[item.id] || progress.sentenceAttempts[item.id]?.correct || progress.examRatings[item.id]).length
             return (
-              <button type="button" className={`topic-preview topic-${topic.color}`} key={topic.id} onClick={() => onNavigate('topics')}>
+              <button type="button" className={`topic-preview topic-${topic.color}`} key={topic.id} onClick={() => onNavigate('sentences', topic.id)}>
                 <span>{topic.titleLux}</span>
                 <strong>{topic.titleRu}</strong>
                 <small>{trained} из {topic.sentences.length} фраз</small>

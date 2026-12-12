@@ -475,6 +475,7 @@ h3 {
 
 .topic-preview {
   position: relative;
+  overflow-wrap: anywhere;
   min-height: 122px;
   overflow: hidden;
   padding: 15px 13px;
@@ -520,6 +521,10 @@ h3 {
 .topic-preview small {
   color: rgba(24, 57, 52, 0.65);
   font-size: 9px;
+}
+
+@media (max-width: 500px) {
+  .topic-preview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .topic-preview.topic-red { background: #f3d9d8; }
@@ -607,36 +612,6 @@ h3 {
   font-size: 8px;
   font-weight: 800;
   text-transform: uppercase;
-}
-
-.topic-filter {
-  display: flex;
-  max-width: calc(100vw - 44px);
-  gap: 7px;
-  overflow-x: auto;
-  margin: -3px 0 20px;
-  padding: 3px 1px 5px;
-  scrollbar-width: none;
-}
-
-.topic-filter::-webkit-scrollbar { display: none; }
-
-.topic-filter button {
-  flex: 0 0 auto;
-  padding: 8px 12px;
-  border: 1px solid #d9ddd6;
-  border-radius: 999px;
-  color: var(--muted);
-  background: rgba(255, 255, 255, 0.55);
-  font-size: 10px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.topic-filter button.active {
-  border-color: var(--ink);
-  color: #fff;
-  background: var(--ink);
 }
 
 .session-progress {
@@ -1853,7 +1828,6 @@ h3 {
 
 @media (min-width: 680px) {
   .screen { padding-right: 38px; padding-left: 38px; }
-  .topic-filter { max-width: 684px; }
   .countdown-card { min-height: 205px; padding-right: 40px; padding-left: 40px; }
   .topic-preview { min-height: 138px; padding: 20px; }
   .topic-preview span { font-size: 14px; }

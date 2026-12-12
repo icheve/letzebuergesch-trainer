@@ -40,6 +40,7 @@ describe('sentence deck', () => {
     const existing = { order: ['a', 'b', 'c'], cursor: 1, cycle: 1 }
     const deck = reconcileSentenceDeck(existing, ['a', 'b', 'c', 'd'], [], fixedRandom)
     expect(deck.order[0]).toBe('a')
+    expect(deck.order[deck.cursor]).toBe('b')
     expect(deck.cursor).toBe(1)
     expect(new Set(deck.order.slice(deck.cursor))).toEqual(new Set(['b', 'c', 'd']))
   })

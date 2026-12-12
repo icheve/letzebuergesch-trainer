@@ -49,12 +49,15 @@ export default function App() {
   }, [])
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }) }, [tab])
   const home = () => setTab('home')
-  const fromPlan = (target:NavigationTarget) => {
+  const fromPlan = (target:NavigationTarget, topicId?: string) => {
     if (target === 'words') {
-      writeStored(DRAFT_PREFIX+'word-topic','all')
-      writeStored(DRAFT_PREFIX+'word-skill','auto')
+      writeStored(DRAFT_PREFIX+'word-topic', topicId ?? 'all')
+      if (!topicId) writeStored(DRAFT_PREFIX+'word-skill','auto')
     }
-    if (target === 'sentences') writeStored(DRAFT_PREFIX+'sentence-mode','oral')
+    if (target === 'sentences') {
+      if (topicId) state.selectSentenceTopic(topicId)
+      else writeStored(DRAFT_PREFIX+'sentence-mode','oral')
+    }
     setTab(target)
   }
   const active: Tab = tab === 'pictures' ? 'topics' : tab === 'transfer' ? 'grammar' : tab === 'listening' || tab === 'backup' || tab === 'mistakes' ? 'home' : tab
@@ -67,7 +70,9 @@ export default function App() {
     {tab === 'words' && <WordTrainer progress={progress} reviewCard={state.reviewCard} introduceWord={state.introduceWord} />}
     {tab === 'sentences' && <SentenceTrainer progress={progress} recordSentence={state.recordSentence} recordOral={state.recordOral} saveSentenceDeck={state.saveSentenceDeck} selectTopic={state.selectSentenceTopic} />}
     {tab === 'grammar' && <GrammarTrainer progress={progress} rateExam={state.rateExam} saveGrammarSession={state.saveGrammarSession} completeGrammarLesson={state.completeGrammarLesson} recordTransfer={state.recordTransfer} recordMistake={state.recordMistake} />}
-    {tab === 'topics' && <TopicsPage progress={progress} completePicturePractice={state.completePicturePractice} />}
+    {tab === 'topics' && <TopicsPage progress={progress} completePicturePractice={state.completePicturePractice} onStart={(id, mode) => {
+      fromPlan(mode, id)
+    }} />}
     {tab === 'pictures' && <main className="screen"><button className="back-button" onClick={home}>На главную</button><h1>Картинки</h1><PictureTrainer progress={progress.picturePractice} onComplete={state.completePicturePractice} /></main>}
     {tab === 'transfer' && <MixedPractice progress={progress} recordTransfer={state.recordTransfer} onBack={home} />}
     {tab === 'listening' && <ListeningPractice onComplete={state.recordListening} onBack={home} />}
